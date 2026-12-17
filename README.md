@@ -27,8 +27,11 @@
 npm install
 npm run serve        # http://localhost:8080 で確認
 npm run build:web    # www/ に配布用ファイルを作成
-npm run sync         # www/ を作り、Android プロジェクトへ反映
+npm run sync         # www/ を作り、Android プロジェクトへ反映（Node 24 以上）
+npm run apk          # デバッグ版 APK を作成（Android SDK が必要）
 ```
+
+APK は `android/app/build/outputs/apk/debug/app-debug.apk` にできます。
 
 - `js/data.js` — 倍率表、トリックカード、エリア、手がかりなどのデータ
 - `js/battle.js` — ベットとカードバトル

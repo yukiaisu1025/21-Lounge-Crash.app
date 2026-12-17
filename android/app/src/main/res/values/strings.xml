@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">21・ラウンジ・クラッシュ</string>
+    <string name="title_activity_main">21・ラウンジ・クラッシュ</string>
+    <string name="package_name">com.loungecrash21.app</string>
+    <string name="custom_url_scheme">com.loungecrash21.app</string>
+</resources>

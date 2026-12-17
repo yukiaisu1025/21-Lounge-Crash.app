@@ -1,0 +1,9 @@
+{
+  "appId": "com.loungecrash21.app",
+  "appName": "21・ラウンジ・クラッシュ",
+  "webDir": "www",
+  "backgroundColor": "#0b0714",
+  "android": {
+    "backgroundColor": "#0b0714"
+  }
+}

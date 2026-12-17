@@ -3,6 +3,11 @@
 レトロフューチャーな会員制カジノラウンジを 3D で歩き回り、ディーラー「ノア」と 21 で勝負する
 探索 × カードバトルゲーム。Web とスマホ（Android APK）向け。
 
+## ダウンロード（Android）
+
+[21LoungeCrash-1.0.0.apk](https://raw.githubusercontent.com/yukiaisu1025/21-Lounge-Crash.app/apk/21LoungeCrash-1.0.0.apk)
+（`apk` ブランチに置いています。インストール時は「この提供元のアプリを許可」をオンにしてください）
+
 ## 遊び方
 
 1. **探索** — ラウンジを歩いて、ノアの癖やイカサマ対策の手がかり、隠しチップ、トリックカードを集める。

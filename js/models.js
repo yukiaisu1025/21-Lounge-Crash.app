@@ -16,7 +16,7 @@ export const MAT = {
   crate: std({ color: 0x7a5a3a, roughness: 0.9 }),
   leaf: std({ color: 0x2f6b4a, roughness: 0.8 }),
   skin: std({ color: 0xf0d2c4, roughness: 0.6 }),
-  hair: std({ color: 0xe9e6f6, roughness: 0.42, metalness: 0.1 }),
+  hair: std({ color: 0xbdb2de, roughness: 0.5, metalness: 0.08 }),
   vest: std({ color: 0x17121f, roughness: 0.5 }),
   shirt: std({ color: 0xf2eef8, roughness: 0.6 }),
   paper: std({ color: 0xf1ead8, roughness: 0.9 }),
@@ -183,6 +183,53 @@ export function elevatorDoor(label = 'VIP') {
 }
 
 // ---------- キャラクター ----------
+// 頭の球をあご側だけ細くし、少し縦長にする（顔のテクスチャ面にも同じ変形をかける）
+function deformHead(geo, r) {
+  const p = geo.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    let x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    const ny = y / r;
+    if (ny < 0) { const t = ny * ny; x *= 1 - 0.3 * t; z *= 1 - 0.08 * t; }
+    p.setXYZ(i, x, y * 1.07, z);
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+
+// 頭の丸みに沿った、先がとがった毛束
+function hairStrand(r, ac, w, t0, t1, sweep, segW = 6, segH = 10) {
+  const pos = [], idx = [];
+  for (let j = 0; j <= segH; j++) {
+    const t = j / segH;
+    const th = Math.PI * (t0 + (t1 - t0) * t);
+    for (let i = 0; i <= segW; i++) {
+      const u = i / segW - 0.5;
+      const phi = Math.PI / 2 + ac + u * w * (1 - Math.pow(t, 1.6)) + sweep * t * t;
+      const rr = r * (1 + 0.04 * (1 - Math.abs(u) * 2) * (1 - t));
+      pos.push(-Math.cos(phi) * Math.sin(th) * rr, Math.cos(th) * rr * 1.07, Math.sin(phi) * Math.sin(th) * rr);
+    }
+  }
+  for (let j = 0; j < segH; j++) for (let i = 0; i < segW; i++) {
+    const a = j * (segW + 1) + i, b = a + segW + 1;
+    idx.push(a, b, a + 1, b, b + 1, a + 1);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+// まばたき（エリアの毎フレーム処理から呼ぶ）
+export function noaBlink(noa, t) {
+  const f = noa.userData.face;
+  if (!f) return;
+  if (t > f.next) { f.until = t + 0.13; f.next = t + 2.5 + Math.random() * 3.5; }
+  const shut = t < f.until;
+  const m = shut ? f.shut : f.open;
+  if (f.mat.map !== m) { f.mat.map = m; f.mat.emissiveMap = m; f.mat.needsUpdate = true; }
+}
+
 export function makeNoa() {
   const g = new THREE.Group();
   const legM = std({ color: 0x110d17, roughness: 0.6 });
@@ -210,33 +257,59 @@ export function makeNoa() {
     arm.add(mesh(new THREE.SphereGeometry(0.05, 10, 8), MAT.skin, 0, -0.58, 0));
     body.add(arm);
   }
-  body.add(mesh(cylG(0.05, 0.055, 0.12, 10), MAT.skin, 0, 0.68, 0));
+  body.add(mesh(cylG(0.048, 0.055, 0.14, 14), MAT.skin, 0, 0.68, 0));
+  // チョーカー
+  const choker = mesh(new THREE.TorusGeometry(0.05, 0.008, 6, 24), MAT.black, 0, 0.705, 0);
+  choker.rotation.x = Math.PI / 2;
+  body.add(choker);
+  const gem = mesh(new THREE.OctahedronGeometry(0.011), MAT.nPurple, 0, 0.7, 0.056);
+  gem.scale.set(0.8, 1.2, 0.6);
+  body.add(gem);
+
   const head = new THREE.Group();
   head.position.set(0, 0.8, 0);
   body.add(head);
-  head.add(mesh(new THREE.SphereGeometry(0.118, 24, 18), MAT.skin, 0, 0, 0));
+  const R = 0.118;
+  head.add(new THREE.Mesh(deformHead(new THREE.SphereGeometry(R, 40, 30), R), MAT.skin));
+  // 顔（球の正面に沿わせた面に、目と口を描いたテクスチャを貼る）
+  const FP = TX.FACE_PATCH;
+  const faceGeo = deformHead(new THREE.SphereGeometry(R * 1.004, 48, 36, Math.PI / 2 - FP.a, FP.a * 2, FP.th0, FP.thLen), R * 1.004);
+  const faceOpen = TX.noaFace(false), faceShut = TX.noaFace(true);
+  const faceMat = new THREE.MeshStandardMaterial({
+    map: faceOpen, emissiveMap: faceOpen, emissive: 0x3a3340, transparent: true, depthWrite: false,
+    roughness: 0.55, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+  });
+  head.add(new THREE.Mesh(faceGeo, faceMat));
+  // 左耳（客から見て右）とイヤリング。こちら側だけ髪を耳にかけている
+  const ear = mesh(new THREE.SphereGeometry(0.028, 12, 10), MAT.skin, 0.118, -0.008, 0.008);
+  ear.scale.set(0.42, 0.82, 0.62);
+  head.add(ear);
+  const ring = mesh(new THREE.TorusGeometry(0.019, 0.0045, 8, 20, Math.PI * 1.45), MAT.nGold, 0.13, -0.055, 0.02);
+  ring.rotation.set(0, Math.PI / 2, -0.4);
+  head.add(ring);
+  head.add(mesh(new THREE.SphereGeometry(0.004, 6, 4), MAT.nGold, 0.129, -0.033, 0.016));
+  // 髪：つむじ側・後ろと横・ボブのすそ・前髪・顔まわりの毛束
   const hairD = MAT.hair.clone();
   hairD.side = THREE.DoubleSide;
-  const F = Math.PI / 2;                       // 正面（+z）の角度
-  head.add(mesh(new THREE.SphereGeometry(0.13, 28, 16, 0, Math.PI * 2, 0, Math.PI * 0.3), hairD, 0, 0.004, 0));
-  head.add(mesh(new THREE.SphereGeometry(0.132, 28, 16, F + 0.75, Math.PI * 2 - 1.5, 0, Math.PI * 0.62), hairD, 0, 0, -0.004));
-  head.add(mesh(new THREE.SphereGeometry(0.131, 20, 8, F - 0.8, 1.6, Math.PI * 0.26, Math.PI * 0.11), hairD, 0, 0.004, 0.002));
-  const bob = new THREE.Mesh(new THREE.CylinderGeometry(0.128, 0.15, 0.16, 28, 1, true, Math.PI / 3.2, Math.PI * 2 - (2 * Math.PI) / 3.2), hairD);
-  bob.position.set(0, -0.07, -0.006);
+  const cap = new THREE.Mesh(new THREE.SphereGeometry(0.129, 40, 20, 0, Math.PI * 2, 0, Math.PI * 0.4), hairD);
+  cap.scale.y = 1.07;
+  head.add(cap);
+  const shell = new THREE.Mesh(new THREE.SphereGeometry(0.133, 40, 24, Math.PI / 2 + 1.0, Math.PI * 2 - 2.0, 0, Math.PI * 0.66), hairD);
+  shell.scale.y = 1.07;
+  head.add(shell);
+  const bob = new THREE.Mesh(new THREE.CylinderGeometry(0.134, 0.15, 0.11, 40, 1, true, 1.42, Math.PI * 2 - 1.42 - 0.95), hairD);
+  bob.position.y = -0.085;
   head.add(bob);
-  const eyeW = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false });
-  const eyeM = new THREE.MeshBasicMaterial({ color: 0x9a4cff, toneMapped: false });
-  for (const x of [-0.042, 0.042]) {
-    const w = mesh(new THREE.SphereGeometry(0.019, 10, 8), eyeW, x, 0.008, 0.103);
-    w.scale.set(1.25, 0.8, 0.5);
-    head.add(w);
-    head.add(mesh(new THREE.SphereGeometry(0.012, 10, 8), eyeM, x, 0.008, 0.112));
-  }
-  const lip = mesh(boxG(0.034, 0.007, 0.01), std({ color: 0xb04870 }), 0, -0.058, 0.108);
-  head.add(lip);
-  const ear = mesh(new THREE.TorusGeometry(0.024, 0.006, 6, 16, Math.PI * 1.4), MAT.nGold, -0.128, -0.085, 0.02);
-  ear.rotation.y = Math.PI / 2;
-  head.add(ear);
+  const strands = [
+    // [中心の角度, 幅, 上端θ, 毛先θ, 流れ]  角度は正面から、プラスが客から見て右
+    [-0.72, 0.32, 0.16, 0.43, 0.10], [-0.45, 0.30, 0.15, 0.445, 0.13], [-0.18, 0.30, 0.15, 0.43, 0.14],
+    [0.08, 0.28, 0.15, 0.41, 0.15], [0.32, 0.28, 0.16, 0.395, 0.16], [0.56, 0.30, 0.17, 0.38, 0.14],
+    [0.80, 0.26, 0.19, 0.36, 0.10],
+  ];
+  for (const [ac, w, t0, t1, sw] of strands) head.add(new THREE.Mesh(hairStrand(0.1305, ac, w, t0, t1, sw), hairD));
+  head.add(new THREE.Mesh(hairStrand(0.134, -0.98, 0.4, 0.28, 0.8, 0.16), hairD));   // 客から見て左：あごまでの毛束
+  head.add(new THREE.Mesh(hairStrand(0.134, 1.02, 0.3, 0.26, 0.47, 0.32), hairD));   // 右：耳にかけた毛束
+  g.userData.face = { mat: faceMat, open: faceOpen, shut: faceShut, next: 2 + Math.random() * 3, until: 0 };
   g.userData.head = head;
   g.userData.body = body;
   return g;

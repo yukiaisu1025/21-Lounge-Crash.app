@@ -21,7 +21,10 @@ const fresh = () => ({
     just21: 0, bestStreak: 0, bestDream: 0, biggestPayout: 0, cheatsCaught: 0,
     rescues: 0, targetSum: 0,
   },
-  settings: { bgm: 0.55, sfx: 0.8, style: 'lofi', sens: 1 },
+  settings: { bgm: 0.55, sfx: 0.8, style: 'lofi', sens: 1, quality: 'auto' },
+  profile: { name: '', memberNo: '', joined: '' },
+  agreedTerms: '',      // 同意した利用規約の版（日付）
+  tutorialDone: false,
   seenHelp: false,
   area: 'main',
 });
@@ -49,11 +52,34 @@ export function save() {
   try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* ignore */ }
 }
 
+// 最初から遊び直す。設定と利用規約への同意は残す
 export function resetSave() {
+  const keep = { settings: { ...S.settings }, agreedTerms: S.agreedTerms };
   const f = fresh();
   for (const k of Object.keys(S)) delete S[k];
-  Object.assign(S, f);
+  Object.assign(S, f, keep);
   save();
+}
+
+export const hasProgress = () =>
+  !!(S.profile.name || S.stats.sets > 0 || S.medals > 0 || Object.keys(S.found).length > 0);
+
+export function ensureMemberNo() {
+  if (!S.profile.memberNo) S.profile.memberNo = `0021-${String(Math.floor(1000 + Math.random() * 9000))}`;
+  return S.profile.memberNo;
+}
+
+export function setName(name) {
+  S.profile.name = name;
+  ensureMemberNo();
+  if (!S.profile.joined) S.profile.joined = new Date().toISOString().slice(0, 10);
+  save();
+}
+
+// 名前の入力チェック（空・長すぎ・制御文字を弾く）
+export function cleanName(raw, max) {
+  const t = String(raw).replace(/[\u0000-\u001f\u007f<>]/g, '').replace(/\s+/g, ' ').trim();
+  return [...t].slice(0, max).join('');
 }
 
 export function addChips(n) {

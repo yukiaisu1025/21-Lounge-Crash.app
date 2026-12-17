@@ -1,10 +1,12 @@
 // 3D ラウンジのエンジン：描画、移動、当たり判定、調べる対象の判定、エリア移動
 import * as THREE from '../vendor/three.module.min.js';
+import { EffectComposer, RenderPass, UnrealBloomPass, OutputPass, ShaderPass } from '../vendor/three-post.min.js';
 import * as TX from './textures.js';
 import { AREA_BUILDERS } from './areas.js';
 import { S, save } from './state.js';
 
-let renderer, scene, camera, clock;
+let renderer, scene, camera, clock, holder;
+let composer = null, glowComp = null, curAA = null, lastDraw = 0;
 let area = null, areaId = null;
 let blocked = () => false;               // UI が開いているときは操作しない
 let onInteract = () => {};
@@ -23,32 +25,130 @@ let tableCam = null;
 let frame = 0;
 const markers = [];
 
+// ---------- 画質 ----------
+// scale: 画面の解像度の倍率 / maxRatio: 高精細画面での上限 / aa: ギザギザ除去 / bloom: 光のにじみ / fps: 描画の上限
+export const QUALITY = {
+  low: { label: '低', desc: '解像度を下げ、30fps で動かします。電池と発熱を抑えたいとき・古い端末向け。', scale: 0.7, maxRatio: 1, aa: false, bloom: false, fps: 30 },
+  mid: { label: '中', desc: 'なめらかさと見た目のバランス。多くのスマホ向け。', scale: 1, maxRatio: 1.25, aa: true, bloom: false, fps: 60 },
+  high: { label: '高', desc: '高解像度に加えて、ネオンの光がにじむ演出（ブルーム）が付きます。パソコン・高性能なスマホ向け。', scale: 1, maxRatio: 2, aa: true, bloom: true, fps: 60 },
+};
+export const autoQuality = () => (isTouch || (navigator.deviceMemory && navigator.deviceMemory < 4) ? 'mid' : 'high');
+export const currentQuality = () => {
+  const q = S.settings.quality || 'auto';
+  return QUALITY[q] ? q : autoQuality();
+};
+let Q = QUALITY.high;
+
+function createRenderer(aa) {
+  try {
+    const r = new THREE.WebGLRenderer({ antialias: aa, powerPreference: 'high-performance' });
+    r.outputColorSpace = THREE.SRGBColorSpace;
+    r.toneMapping = THREE.ACESFilmicToneMapping;
+    r.toneMappingExposure = 1.2;
+    return r;
+  } catch (e) {
+    return null;
+  }
+}
+
+// 画質「高」：ネオンなど光る物だけをにじませる（それ以外を一時的に黒くして描いた画像をぼかし、元の画像に足す）
+const darkMat = new THREE.MeshBasicMaterial({ color: 0x000000, fog: false });
+const stash = new Map();
+// 光る物：トーンマップを外した素材（ネオン管・看板・画面など）。ふんわりした光の玉（加算合成）はそれ自体がにじみなので除く
+const glows = (m) => !Array.isArray(m) && m.toneMapped === false && !m.userData.noGlow && m.blending !== THREE.AdditiveBlending;
+function darken(o) {
+  const m = o.material;
+  if (!m || !o.visible || !(o.isMesh || o.isLine || o.isSprite || o.isPoints) || glows(m)) return;
+  stash.set(o, m);
+  if ((o.isMesh || o.isLine) && !m.transparent) o.material = darkMat;   // 不透明な物は黒にして、奥の光をさえぎる
+  else o.visible = false;                                                 // 半透明・スプライトは一時的に消す
+}
+
+function setupComposer() {
+  if (composer) { composer.dispose(); glowComp.dispose(); composer = glowComp = null; }
+  if (!Q.bloom) return;
+  glowComp = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType }));
+  glowComp.renderToScreen = false;
+  glowComp.addPass(new RenderPass(scene, camera));
+  const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.9, 0.2, 0);
+  bloom.bloomTintColors[2].setScalar(0.6);   // 広すぎるにじみは弱めて、部屋全体がかすまないようにする
+  bloom.bloomTintColors[3].setScalar(0.2);
+  bloom.bloomTintColors[4].setScalar(0);
+  glowComp.addPass(bloom);
+  const mix = new ShaderPass(new THREE.ShaderMaterial({
+    uniforms: { baseTexture: { value: null }, glowTexture: { value: glowComp.renderTarget2.texture } },
+    vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: 'uniform sampler2D baseTexture; uniform sampler2D glowTexture; varying vec2 vUv; void main() { gl_FragColor = texture2D(baseTexture, vUv) + texture2D(glowTexture, vUv) * 0.8; }',
+  }), 'baseTexture');
+  mix.needsSwap = true;
+  composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
+  composer.addPass(new RenderPass(scene, camera));
+  composer.addPass(mix);
+  composer.addPass(new OutputPass());
+}
+
+function renderGlow(dt) {
+  const bg = scene.background;
+  scene.background = null;
+  scene.traverse(darken);
+  glowComp.render(dt);
+  for (const [o, m] of stash) { if (o.material === darkMat) o.material = m; else o.visible = true; }
+  stash.clear();
+  scene.background = bg;
+  composer.render(dt);
+}
+
+// 設定画面から呼ぶ。ギザギザ除去の有無が変わるときは描画器を作り直す
+export function applyQuality() {
+  Q = QUALITY[currentQuality()];
+  if (!renderer) return;
+  if (curAA !== Q.aa) {
+    const nr = createRenderer(Q.aa);
+    if (nr) {
+      const old = renderer;
+      old.setAnimationLoop(null);
+      holder.replaceChild(nr.domElement, old.domElement);
+      old.dispose();
+      renderer = nr;
+      curAA = Q.aa;
+      bindCanvas(renderer.domElement);
+      renderer.setAnimationLoop(loop);
+    }
+  }
+  setupComposer();
+  resize();
+}
+
 export function init(container, opts) {
   ({ blocked, onInteract, markerState } = opts);
-  try {
-    renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-  } catch (e) {
-    return false;
-  }
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isTouch ? 1.5 : 2));
-  renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.2;
+  holder = container;
+  Q = QUALITY[currentQuality()];
+  renderer = createRenderer(Q.aa);
+  if (!renderer) return false;
+  curAA = Q.aa;
   container.appendChild(renderer.domElement);
   scene = new THREE.Scene();
   camera = new THREE.PerspectiveCamera(70, 1, 0.05, 400);
   camera.rotation.order = 'YXZ';
   clock = new THREE.Clock();
+  setupComposer();
   resize();
   addEventListener('resize', resize);
-  bindInput(renderer.domElement);
+  bindWindow();
+  bindCanvas(renderer.domElement);
   renderer.setAnimationLoop(loop);
   return true;
 }
 
 function resize() {
   const w = innerWidth, h = innerHeight;
+  const pr = Math.min(window.devicePixelRatio || 1, Q.maxRatio) * Q.scale;
+  renderer.setPixelRatio(pr);
   renderer.setSize(w, h);
+  if (composer) {
+    composer.setPixelRatio(pr); composer.setSize(w, h);
+    glowComp.setPixelRatio(pr * 0.5); glowComp.setSize(w, h);   // にじみは半分の解像度で十分
+  }
   camera.aspect = w / h;
   camera.fov = w < h ? 82 : 70;
   camera.updateProjectionMatrix();
@@ -92,13 +192,21 @@ export function loadArea(id, { spawn = true } = {}) {
   S.area = id;
   save();
   ready = true;
+  syncTitleProps();
   placeCamera(0);
+}
+
+// タイトル画面では、画面の文字と重なる奥のネオン看板を消しておく
+function syncTitleProps() {
+  const sign = area && area.group.getObjectByName('sign21');
+  if (sign) sign.visible = mode !== 'title';
 }
 
 export const currentArea = () => areaId;
 
 export function setMode(m) {
   mode = m;
+  syncTitleProps();
   if (m === 'table') {
     tableCam = { t: 0, from: camera.position.clone(), fromQ: camera.quaternion.clone() };
   } else if (m === 'play' && tableCam) {
@@ -107,7 +215,7 @@ export function setMode(m) {
 }
 
 // ---------- 入力 ----------
-function bindInput(el) {
+function bindWindow() {
   addEventListener('keydown', (e) => {
     if (e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
     const k = e.key.toLowerCase();
@@ -119,6 +227,9 @@ function bindInput(el) {
   });
   addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
   addEventListener('blur', () => { keys.clear(); joy.id = look.id = null; hideJoy(); });
+}
+
+function bindCanvas(el) {
   el.addEventListener('contextmenu', (e) => e.preventDefault());
 
   el.addEventListener('pointerdown', (e) => {
@@ -311,7 +422,9 @@ export function refreshMarkers() {
 }
 
 // ---------- ループ ----------
-function loop() {
+function loop(now) {
+  if (Q.fps < 60 && now - lastDraw < 1000 / Q.fps - 4) return;
+  lastDraw = now;
   const dt = Math.min(clock.getDelta(), 0.05);
   const t = clock.elapsedTime;
   if (!ready) return;
@@ -354,7 +467,8 @@ function loop() {
     const s = (on ? 0.26 : 0.18) * near;
     m.scale.set(s, s * 1.2, 1);
   }
-  renderer.render(scene, camera);
+  if (composer) renderGlow(dt);
+  else renderer.render(scene, camera);
 }
 
 export function getPlayer() { return P; }
@@ -362,6 +476,7 @@ export function getPlayer() { return P; }
 // 開発用：カメラを任意の位置に置く
 export function debugView(pos, look) {
   mode = 'debug';
+  syncTitleProps();
   camera.position.set(...pos);
   camera.lookAt(...look);
 }

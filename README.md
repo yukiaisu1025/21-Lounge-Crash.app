@@ -3,10 +3,19 @@
 レトロフューチャーな会員制カジノラウンジを 3D で歩き回り、ディーラー「ノア」と 21 で勝負する
 探索 × カードバトルゲーム。Web とスマホ（Android APK）向け。
 
+- バージョン：**Dev1.0.0**（開発版）
+- 制作・運営：**YUKIGROUP**
+
 ## ダウンロード（Android）
 
-[21LoungeCrash-1.0.0.apk](https://raw.githubusercontent.com/yukiaisu1025/21-Lounge-Crash.app/apk/21LoungeCrash-1.0.0.apk)
-（`apk` ブランチに置いています。インストール時は「この提供元のアプリを許可」をオンにしてください）
+[21LoungeCrash-Dev1.0.0.apk](https://raw.githubusercontent.com/yukiaisu1025/21-Lounge-Crash.app/apk/21LoungeCrash-Dev1.0.0.apk)
+（`apk` ブランチに置いています。インストール時は「この提供元のアプリを許可」をオンにしてください。
+1.0.0 を入れている場合は、上書きでアップデートできます。セーブデータはそのまま残ります）
+
+## はじめて遊ぶとき
+
+タイトル画面 →「はじめる」→ 利用規約に同意 → チュートリアル（**名前 → 操作方法 → プレイの仕方**）→ ラウンジへ。
+名前は会員証に刻まれ、ノアがその名前で呼んでくれます（設定画面から変更できます）。
 
 ## 遊び方
 
@@ -24,6 +33,15 @@
 
 セーブはブラウザ（端末）内に自動で保存されます。
 
+### 画質設定（設定 → 画質）
+
+| 画質 | 内容 |
+| --- | --- |
+| 自動 | パソコンは「高」、スマホ・メモリの少ない端末は「中」 |
+| 低 | 解像度を下げ、30fps で動作。電池と発熱を抑えたいとき |
+| 中 | なめらかさと見た目のバランス |
+| 高 | 高解像度 ＋ ネオンだけが光ってにじむ演出（ブルーム） |
+
 ## 開発
 
 依存ライブラリなしの ES モジュール構成です（three.js は `vendor/` に同梱）。
@@ -38,10 +56,21 @@ npm run apk          # デバッグ版 APK を作成（Android SDK が必要）
 
 APK は `android/app/build/outputs/apk/debug/app-debug.apk` にできます。
 
-- `js/data.js` — 倍率表、トリックカード、エリア、手がかりなどのデータ
+- `js/data.js` — バージョン表記、倍率表、トリックカード、エリア、手がかりなどのデータ
+- `js/intro.js` — ロゴ表示、タイトル画面、初回チュートリアル
+- `js/terms.js` — 利用規約とクレジット
+- `js/brand.js` — YUKIGROUP ロゴ（`npm run` ではなく `node scripts/logo.mjs` で `assets/` に SVG を書き出し）
 - `js/battle.js` — ベットとカードバトル
 - `js/noa.js` — ディーラー・ノアの設定、台詞、立ち絵
 - `js/areas.js` / `js/story.js` — 4 つのエリアと、各ギミック・謎解き
 - `js/world.js` — 3D 描画と移動操作
 - `js/audio.js` — 連勝数でテンポと緊張感が変わる BGM と効果音（すべてプログラムで生成）
 - `js/cursor.js` — 紫のカクテルグラスのマウスカーソル
+
+## ロゴ
+
+`assets/` に YUKIGROUP のロゴ（SVG）があります。
+
+- `yukigroup-logo.svg` — 縦組み（雪の結晶のエンブレム ＋ 文字）
+- `yukigroup-logo-horizontal.svg` — 横組み
+- `yukigroup-emblem.svg` — エンブレムのみ

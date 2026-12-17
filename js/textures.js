@@ -250,3 +250,98 @@ export function graffiti() {
     return toTex(c);
   });
 }
+
+// ノアの顔（目・眉・口・チーク）。頭の球の正面に貼る。
+// 座標は「正面からの角度（ラジアン）」で描く：横 a = -0.85〜0.85、縦 θ = 0.30π〜0.76π
+export const FACE_PATCH = { a: 0.85, th0: 0.30 * Math.PI, thLen: 0.46 * Math.PI };
+export const noaFace = (closed = false) => memo(`noaface${closed ? 1 : 0}`, () => {
+  const [c, g] = cv(512, 512);
+  const P = FACE_PATCH;
+  const SX = 512 / (2 * P.a), SY = 512 / P.thLen, E = Math.PI / 2;
+  g.setTransform(SX, 0, 0, SY, 256, -P.th0 * SY);
+  g.lineCap = 'round';
+  g.lineJoin = 'round';
+  // チーク
+  for (const s of [-1, 1]) {
+    const gr = g.createRadialGradient(s * 0.44, E + 0.3, 0, s * 0.44, E + 0.3, 0.13);
+    gr.addColorStop(0, 'rgba(255,130,170,.42)');
+    gr.addColorStop(1, 'rgba(255,130,170,0)');
+    g.fillStyle = gr;
+    g.fillRect(s * 0.44 - 0.14, E + 0.16, 0.28, 0.28);
+  }
+  for (const s of [-1, 1]) {
+    const out = s * 0.55, inn = s * 0.17, cx = s * 0.36;
+    // 眉
+    g.strokeStyle = '#9d92bf';
+    g.lineWidth = 0.02;
+    g.beginPath(); g.moveTo(s * 0.17, E - 0.27); g.quadraticCurveTo(s * 0.35, E - 0.34, s * 0.54, E - 0.25); g.stroke();
+    if (closed) {
+      g.strokeStyle = '#2a1238';
+      g.lineWidth = 0.03;
+      g.beginPath(); g.moveTo(inn, E + 0.02); g.quadraticCurveTo(cx, E - 0.05, out, E + 0.01); g.stroke();
+      g.beginPath(); g.moveTo(out, E + 0.01); g.lineTo(out + s * 0.05, E - 0.03); g.stroke();
+      continue;
+    }
+    const top = E - 0.2;
+    const sclera = () => {
+      g.beginPath();
+      g.moveTo(inn, E + 0.025);
+      g.quadraticCurveTo(cx + s * 0.02, top, out, E - 0.01);
+      g.quadraticCurveTo(cx, E + 0.1, inn, E + 0.025);
+      g.closePath();
+    };
+    // アイシャドウ
+    g.strokeStyle = 'rgba(190,100,255,.45)';
+    g.lineWidth = 0.06;
+    g.beginPath(); g.moveTo(inn, E - 0.02); g.quadraticCurveTo(cx + s * 0.02, top - 0.05, out + s * 0.02, E - 0.04); g.stroke();
+    // 白目と瞳
+    g.save();
+    sclera();
+    g.fillStyle = '#fdfbff';
+    g.fill();
+    g.clip();
+    const ix = cx + s * 0.01, iy = E + 0.01;
+    const ir = g.createLinearGradient(0, iy - 0.11, 0, iy + 0.11);
+    ir.addColorStop(0, '#2d0a5c');
+    ir.addColorStop(0.45, '#7b2ff0');
+    ir.addColorStop(1, '#e8c4ff');
+    g.fillStyle = ir;
+    g.beginPath(); g.ellipse(ix, iy, 0.1, 0.1, 0, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#1c0535';
+    g.beginPath(); g.ellipse(ix, iy + 0.01, 0.042, 0.052, 0, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#fff';
+    g.beginPath(); g.ellipse(ix - 0.035, iy - 0.035, 0.03, 0.03, 0, 0, Math.PI * 2); g.fill();
+    g.globalAlpha = 0.8;
+    g.beginPath(); g.ellipse(ix + 0.04, iy + 0.05, 0.014, 0.014, 0, 0, Math.PI * 2); g.fill();
+    g.globalAlpha = 1;
+    g.strokeStyle = 'rgba(70,20,110,.35)';
+    g.lineWidth = 0.04;
+    g.beginPath(); g.moveTo(inn, E - 0.03); g.quadraticCurveTo(cx, top + 0.02, out, E - 0.04); g.stroke();
+    g.restore();
+    // まつ毛
+    g.strokeStyle = '#2a1238';
+    g.lineWidth = 0.034;
+    g.beginPath(); g.moveTo(inn, E + 0.025); g.quadraticCurveTo(cx + s * 0.02, top, out, E - 0.01); g.stroke();
+    g.lineWidth = 0.022;
+    g.beginPath(); g.moveTo(out, E - 0.01); g.lineTo(out + s * 0.06, E - 0.06); g.stroke();
+    g.beginPath(); g.moveTo(out - s * 0.03, E - 0.05); g.lineTo(out + s * 0.03, E - 0.11); g.stroke();
+    g.strokeStyle = 'rgba(122,90,140,.7)';
+    g.lineWidth = 0.012;
+    g.beginPath(); g.moveTo(out - s * 0.02, E + 0.02); g.quadraticCurveTo(cx, E + 0.1, inn + s * 0.04, E + 0.05); g.stroke();
+  }
+  // 鼻・口・ほくろ
+  g.strokeStyle = 'rgba(200,150,130,.9)';
+  g.lineWidth = 0.014;
+  g.beginPath(); g.moveTo(0.008, E + 0.25); g.quadraticCurveTo(-0.018, E + 0.32, 0.012, E + 0.345); g.stroke();
+  g.strokeStyle = '#b8456f';
+  g.lineWidth = 0.022;
+  g.beginPath(); g.moveTo(-0.1, E + 0.5); g.quadraticCurveTo(0, E + 0.545, 0.1, E + 0.492); g.stroke();
+  g.strokeStyle = 'rgba(232,163,184,.85)';
+  g.lineWidth = 0.014;
+  g.beginPath(); g.moveTo(-0.035, E + 0.55); g.quadraticCurveTo(0, E + 0.565, 0.035, E + 0.55); g.stroke();
+  g.fillStyle = '#6b4a58';
+  g.beginPath(); g.ellipse(0.31, E + 0.2, 0.012, 0.012, 0, 0, Math.PI * 2); g.fill();
+  const t = toTex(c);
+  t.anisotropy = 8;
+  return t;
+});

@@ -228,7 +228,7 @@ const H = {
         text: ['……今は、黙って夜景を見ていたい気分です。', `（ドリーム達成をあと${c.need - S.stats.dreams}回重ねたら、また話しかけてみよう）`],
       });
     }
-    await dialog({ speaker: noa.NAME, portrait: noa.portrait(ch >= 4 ? 'smile' : ch === 2 ? 'sad' : 'calm'), text: c.text });
+    await dialog({ speaker: noa.NAME, portrait: noa.portrait(ch >= 4 ? 'smile' : ch === 2 ? 'sad' : 'calm'), text: c.text.map(noa.named) });
     S.roofChapter++;
     save();
     if (c.gift) gainTrick(c.gift);

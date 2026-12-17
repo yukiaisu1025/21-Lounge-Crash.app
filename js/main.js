@@ -1,12 +1,14 @@
-// 起動とつなぎ込み
-import { S, save } from './state.js';
+// 起動とつなぎ込み：ロゴ → タイトル →（利用規約・チュートリアル）→ ラウンジ
+import { S, save, hasProgress, resetSave } from './state.js';
 import * as audio from './audio.js';
 import { installCursor } from './cursor.js';
 import * as world from './world.js';
 import * as battle from './battle.js';
 import * as story from './story.js';
 import { AREAS } from './data.js';
-import { $, fmt, refreshHUD, openNotebook, openSettings, openHelp, anyPanelOpen, closeTopPanel, confirmBox } from './ui.js';
+import { $, refreshHUD, openNotebook, openSettings, openHelp, anyPanelOpen, closeTopPanel, confirmBox, fade } from './ui.js';
+import { runSplash, initTitle, runTutorial } from './intro.js';
+import { openTerms, openCredits, termsAccepted } from './terms.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let playing = false;
@@ -16,59 +18,69 @@ refreshHUD();
 
 const blocked = () => anyPanelOpen() || battle.inBattle() || document.body.classList.contains('busy');
 
-const resumeArea = AREAS[S.area] ? S.area : 'main';
-const ok = world.init($('#view'), { blocked, onInteract: story.handle, markerState: story.markerState });
+let resumeArea = AREAS[S.area] ? S.area : 'main';
+const webgl = world.init($('#view'), { blocked, onInteract: story.handle, markerState: story.markerState });
 
 battle.setHooks({
   onEnter: () => world.setMode('table'),
   onExit: () => { world.setMode('play'); world.refreshMarkers(); },
 });
 
-if (!ok) {
-  $('#title-go').disabled = true;
-  $('#title-msg').textContent = 'このブラウザでは3D表示（WebGL）が使えません。別のブラウザでお試しください。';
-} else {
+// ロゴを見せている間に、フォントとタイトル背景のラウンジを用意する
+const ready = (async () => {
   await Promise.race([document.fonts ? document.fonts.ready : Promise.resolve(), sleep(1500)]);
-  world.loadArea('main');
-  S.area = resumeArea;
-  save();
-  world.refreshMarkers();
-}
-
-if (S.stats.sets > 0 || S.medals > 0) {
-  $('#title-msg').textContent = `おかえりなさい。メダル ${fmt(S.medals)} 枚 ／ チップ ${fmt(S.chips)} 枚`;
-}
-
-$('#title-go').addEventListener('click', async () => {
-  audio.init();
-  audio.setVolumes(S.settings.bgm, S.settings.sfx);
-  audio.setStyle(S.settings.style);
-  audio.setMood('explore');
-  audio.sfx.ding();
-  document.body.classList.add('busy');
-  $('#title').classList.add('out');
-  if (resumeArea !== 'main') {
-    await sleep(300);
-    world.loadArea(resumeArea);
-    world.refreshMarkers();
-  } else {
+  if (webgl) {
     world.loadArea('main');
+    S.area = resumeArea;
+    save();
     world.refreshMarkers();
   }
-  await sleep(500);
-  $('#title').remove();
+})();
+
+initTitle({
+  webgl,
+  onStart: start,
+  onSettings: () => openSettings({ inGame: false }),
+  onTerms: () => openTerms(),
+  onCredits: () => openCredits(),
+});
+
+// タイトルの「はじめる／つづきから／はじめから」
+async function start(kind) {
+  if (!webgl) return;
+  if (!termsAccepted()) {
+    const ok = await openTerms({ agree: true });
+    if (!ok) return 'declined';
+  }
+  if (kind === 'new' && hasProgress()) {
+    const ok = await confirmBox('今のセーブデータ（チップ・メダル・手がかり・会員名）を消して、最初から遊びますか？', '消して最初から', 'やめる');
+    if (!ok) return;
+    resetSave();
+    resumeArea = 'main';
+    refreshHUD();
+  }
+  if (!S.profile.name || !S.tutorialDone) await runTutorial();
+  await enterLounge();
+}
+
+async function enterLounge() {
+  document.body.classList.add('busy');
+  audio.sfx.ding();
+  $('#title').classList.add('out');
+  await fade(true);
+  world.loadArea(resumeArea);
+  world.refreshMarkers();
   world.setMode('play');
+  $('#title').remove();
+  refreshHUD();
+  const a = AREAS[world.currentArea()];
+  $('#area-name').textContent = `${a.floor}　${a.name}`;
+  await sleep(150);
+  await fade(false);
   playing = true;
   document.body.classList.remove('busy');
   document.body.classList.add('playing');
-  const a = AREAS[world.currentArea()];
-  $('#area-name').textContent = `${a.floor}　${a.name}`;
-  if (!S.seenHelp) {
-    S.seenHelp = true;
-    save();
-    openHelp();
-  }
-});
+}
 
 $('#btn-note').addEventListener('click', () => { audio.sfx.click(); openNotebook(); });
 $('#btn-set').addEventListener('click', () => { audio.sfx.click(); openSettings(); });
@@ -91,3 +103,5 @@ if (App) {
     if (await confirmBox('ゲームを終了しますか？（進行は自動で保存されています）', '終了する', '続ける')) App.exitApp();
   });
 }
+
+await runSplash(ready);

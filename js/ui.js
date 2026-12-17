@@ -1,7 +1,9 @@
 // 画面まわり：パネル、会話ウィンドウ、通知、HUD、手帳、設定、遊び方
-import { S, save, playStyle, STYLE_LABEL, resetSave } from './state.js';
-import { TRICKS, TRICK_ORDER, CLUES, TELL_ORDER, NOTE_ORDER, DREAM, MAX_TARGET, MAX_LOADOUT, JUST21_BONUS } from './data.js';
+import { S, save, playStyle, STYLE_LABEL, resetSave, cleanName, setName } from './state.js';
+import { TRICKS, TRICK_ORDER, CLUES, TELL_ORDER, NOTE_ORDER, DREAM, MAX_TARGET, MAX_LOADOUT, JUST21_BONUS, VERSION, PUBLISHER, NAME_MAX } from './data.js';
 import * as audio from './audio.js';
+import * as world from './world.js';
+import { openTerms, openCredits } from './terms.js';
 
 export const $ = (s, r = document) => r.querySelector(s);
 export const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -160,6 +162,7 @@ export function openNotebook(tab = 'tricks') {
       const st = S.stats;
       const style = playStyle();
       const rows = [
+        ['会員名', S.profile.name ? `${esc(S.profile.name)}` : '—'], ['会員番号', S.profile.memberNo || '—'],
         ['獲得メダル', fmt(S.medals)], ['所持チップ', fmt(S.chips)], ['プレイスタイル', STYLE_LABEL[style]],
         ['ドリーム達成', `${st.dreams} 回`], ['クラッシュ', `${st.crashes} 回`], ['最高ドリーム', st.bestDream ? `${st.bestDream} 連勝` : '—'],
         ['最高連勝', `${st.bestStreak} 連勝`], ['ジャスト21', `${st.just21} 回`], ['最高配当', `${fmt(st.biggestPayout)} チップ`],
@@ -177,21 +180,49 @@ export function openNotebook(tab = 'tricks') {
 }
 
 // ---------- 設定 ----------
-export function openSettings() {
+export function openSettings({ inGame = true } = {}) {
   const s = S.settings;
+  const qNow = () => world.QUALITY[world.currentQuality()].label;
+  const qBtn = (id, label) => `<button class="seg-b ${s.quality === id ? 'on' : ''}" data-q="${id}">${label}</button>`;
   const p = openPanel(`
     <h2 class="ph">設定</h2>
     <div class="form">
-      <label>BGM の音量 <input id="set-bgm" type="range" min="0" max="1" step="0.05" value="${s.bgm}"></label>
-      <label>効果音の音量 <input id="set-sfx" type="range" min="0" max="1" step="0.05" value="${s.sfx}"></label>
-      <label>視点の感度 <input id="set-sens" type="range" min="0.4" max="2" step="0.1" value="${s.sens}"></label>
-      <div class="seg" role="radiogroup" aria-label="BGM のスタイル">
-        <span>BGM のスタイル</span>
-        <button class="btn ${s.style === 'lofi' ? 'primary' : ''}" data-style="lofi">ローファイ</button>
-        <button class="btn ${s.style === 'jazz' ? 'primary' : ''}" data-style="jazz">ジャズ</button>
-      </div>
-      <button class="btn danger" id="set-reset">セーブデータを消して最初から</button>
-    </div>`);
+      <section class="set-sec">
+        <h3>画質</h3>
+        <div class="segs" role="radiogroup" aria-label="画質">
+          ${qBtn('auto', '自動')}${qBtn('low', '低')}${qBtn('mid', '中')}${qBtn('high', '高')}
+        </div>
+        <p class="note" id="q-desc"></p>
+      </section>
+      <section class="set-sec">
+        <h3>サウンド</h3>
+        <label class="rng"><span>BGM</span><input id="set-bgm" type="range" min="0" max="1" step="0.05" value="${s.bgm}"></label>
+        <label class="rng"><span>効果音</span><input id="set-sfx" type="range" min="0" max="1" step="0.05" value="${s.sfx}"></label>
+        <div class="segs" role="radiogroup" aria-label="BGM のスタイル">
+          <button class="seg-b ${s.style === 'lofi' ? 'on' : ''}" data-style="lofi">ローファイ</button>
+          <button class="seg-b ${s.style === 'jazz' ? 'on' : ''}" data-style="jazz">ジャズ</button>
+        </div>
+      </section>
+      <section class="set-sec">
+        <h3>操作</h3>
+        <label class="rng"><span>視点の感度</span><input id="set-sens" type="range" min="0.4" max="2" step="0.1" value="${s.sens}"></label>
+      </section>
+      ${S.profile.name ? `<section class="set-sec">
+        <h3>会員名</h3>
+        <div class="name-row"><input id="set-name" maxlength="${NAME_MAX}" value="${esc(S.profile.name)}" autocomplete="off" aria-label="会員名"><button class="btn small" id="set-name-go">変更</button></div>
+      </section>` : ''}
+      <section class="set-sec links">
+        <button class="btn ghost small" id="set-terms">利用規約</button>
+        <button class="btn ghost small" id="set-credits">クレジット</button>
+        ${inGame ? '<button class="btn danger small" id="set-reset">セーブデータを消す</button>' : ''}
+      </section>
+      <p class="ver">${PUBLISHER} ／ ${VERSION}</p>
+    </div>`, { cls: 'settings' });
+  const desc = () => {
+    const q = world.QUALITY[world.currentQuality()];
+    p.el.querySelector('#q-desc').textContent = (s.quality === 'auto' ? `この端末では「${qNow()}」で動いています。` : '') + q.desc;
+  };
+  desc();
   const upd = () => {
     s.bgm = +p.el.querySelector('#set-bgm').value;
     s.sfx = +p.el.querySelector('#set-sfx').value;
@@ -199,17 +230,39 @@ export function openSettings() {
     audio.setVolumes(s.bgm, s.sfx);
     save();
   };
-  p.el.addEventListener('input', upd);
+  p.el.querySelectorAll('input[type=range]').forEach((r) => r.addEventListener('input', upd));
   p.el.addEventListener('click', async (e) => {
+    const q = e.target.closest('[data-q]');
+    if (q) {
+      audio.sfx.click();
+      s.quality = q.dataset.q;
+      save();
+      world.applyQuality();
+      p.el.querySelectorAll('[data-q]').forEach((x) => x.classList.toggle('on', x === q));
+      desc();
+      return;
+    }
     const b = e.target.closest('[data-style]');
     if (b) {
+      audio.sfx.click();
       s.style = b.dataset.style;
       audio.setStyle(s.style);
       save();
-      p.el.querySelectorAll('[data-style]').forEach((x) => x.classList.toggle('primary', x === b));
+      p.el.querySelectorAll('[data-style]').forEach((x) => x.classList.toggle('on', x === b));
+      return;
     }
-    if (e.target.id === 'set-reset') {
-      const ok = await confirmBox('チップ・メダル・手がかりがすべて消えます。本当に最初からやり直しますか？', '消して最初から', 'やめる');
+    const id = e.target.closest('button')?.id;
+    if (id === 'set-name-go') {
+      const n = cleanName(p.el.querySelector('#set-name').value, NAME_MAX);
+      if (!n) { toast('名前を入力してください'); return; }
+      setName(n);
+      p.el.querySelector('#set-name').value = n;
+      audio.sfx.ding();
+      toast(`会員名を「${n}」にしました`, 'gold');
+    } else if (id === 'set-terms') { audio.sfx.click(); openTerms(); }
+    else if (id === 'set-credits') { audio.sfx.click(); openCredits(); }
+    else if (id === 'set-reset') {
+      const ok = await confirmBox('チップ・メダル・手がかり・会員名がすべて消えます。本当に最初からやり直しますか？', '消して最初から', 'やめる');
       if (ok) { resetSave(); location.reload(); }
     }
   });

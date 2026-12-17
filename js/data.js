@@ -1,5 +1,10 @@
 // ゲームデータ（数値・テキスト）。バランス調整はこのファイルで行う。
 
+export const VERSION = 'Dev1.0.0';
+export const PUBLISHER = 'YUKIGROUP';
+export const TERMS_VERSION = '2026-12-17';   // 利用規約を変えたら日付を更新（もう一度同意を求める）
+export const NAME_MAX = 10;
+
 export const MIN_BET = 10;
 export const MAX_LOADOUT = 3;          // 1勝負（1セット）に持ち込めるトリックカードの上限
 export const START_CHIPS = 300;

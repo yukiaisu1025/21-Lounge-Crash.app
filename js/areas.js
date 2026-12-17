@@ -1,7 +1,7 @@
 // 4つのエリアの3D配置。interact() で登録した物が「調べる」対象になる。
 import * as THREE from '../vendor/three.module.min.js';
 import * as TX from './textures.js';
-import { MAT, mesh, boxG, cylG, glowSprite, sign, panel, stool, sofa, roundTable, plant, pillar, bottle, chipStack, crate, elevatorDoor, makeNoa, makeBartender } from './models.js';
+import { MAT, mesh, boxG, cylG, glowSprite, sign, panel, stool, sofa, roundTable, plant, pillar, bottle, chipStack, crate, elevatorDoor, makeNoa, noaBlink, makeBartender } from './models.js';
 import { COCKTAILS } from './data.js';
 
 // エリア組み立て用の道具
@@ -56,6 +56,7 @@ function builder() {
 const wallStd = (tint) => (len) => new THREE.MeshStandardMaterial({ map: TX.wallPanel(Math.max(1, Math.round(len / 2)), tint), roughness: 0.75 });
 
 function noaLook(noa, camPos, dt, baseYaw = 0) {
+  noaBlink(noa, performance.now() / 1000);
   const head = noa.userData.head;
   const wp = new THREE.Vector3();
   head.getWorldPosition(wp);
@@ -127,7 +128,9 @@ function main() {
   spot.position.set(0, H - 0.1, -3.2);
   spot.target.position.set(0, 0.8, -3.9);
   A.add(spot); A.add(spot.target);
+  A.light(0xffe4f2, 2.6, 2.4, 0, 1.95, -3.7);   // ノアの顔を照らす弱い明かり
   const s21 = sign('21 LOUNGE CRASH', '#c77dff', 0.95);
+  s21.name = 'sign21';
   A.add(s21, 0, 3.1, -D / 2 + 0.06);
   A.update((dt, t, cam) => {
     noa.userData.body.scale.y = 1 + Math.sin(t * 1.6) * 0.006;
@@ -570,6 +573,7 @@ function roof() {
     g.fillStyle = gr; g.fillRect(0, 0, w, h);
   });
   const sky = mesh(new THREE.SphereGeometry(180, 32, 16), new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide, toneMapped: false, fog: false }));
+  sky.material.userData.noGlow = true;
   sky.position.y = -20;
   A.add(sky);
   const sp = [];
@@ -579,7 +583,9 @@ function roof() {
   }
   const sg = new THREE.BufferGeometry();
   sg.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3));
-  A.add(new THREE.Points(sg, new THREE.PointsMaterial({ color: 0xfff6e8, size: 0.7, sizeAttenuation: true, fog: false, toneMapped: false })));
+  const stars = new THREE.Points(sg, new THREE.PointsMaterial({ color: 0xfff6e8, size: 0.7, sizeAttenuation: true, fog: false, toneMapped: false }));
+  stars.material.userData.noGlow = true;   // 星はにじませると雪玉のようになる
+  A.add(stars);
   const moon = glowSprite(0xf6eaff, 30, -50, 60, -110, 0.9);
   moon.material.fog = false;
   A.add(moon);
@@ -597,6 +603,7 @@ function roof() {
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.repeat.set(Math.max(1, Math.round(w / 8)), Math.max(1, Math.round(h / 16)));
     const b = mesh(boxG(w, h, d), new THREE.MeshBasicMaterial({ map: t, color: 0xb0a0d0, toneMapped: false }), x, -78 + h / 2, z);
+    b.material.userData.noGlow = true;   // 窓の明かりまでにじませると、ぎらつきすぎる
     b.rotation.y = Math.random();
     A.add(b);
   }

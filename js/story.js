@@ -1,6 +1,6 @@
 // 「調べる」の中身：会話、アイテム、謎解き、ショップ、エレベーター
-import { S, save, addTrick, giveClue } from './state.js';
-import { TRICKS, TRICK_ORDER, AREAS, AREA_ORDER, CLUES, SAFE_CODE, SAFE_COLORS, COCKTAILS } from './data.js';
+import { S, save, addTrick, giveClue, clearCount } from './state.js';
+import { TRICKS, TRICK_ORDER, AREAS, AREA_ORDER, CLUES, SAFE_CODE, SAFE_COLORS, COCKTAILS, COURSES } from './data.js';
 import * as audio from './audio.js';
 import * as noa from './noa.js';
 import * as battle from './battle.js';
@@ -46,7 +46,7 @@ const H = {
     const c = await say(JIN, pick([
       'いらっしゃい。今夜のトリックは仕入れたてだよ。',
       'ノアに勝ちたいなら、道具と情報。どっちもここで手に入る……半分はね。',
-      'ピピッ。お客さん、いい顔してる。夢を宣言する前の顔だ。',
+      'ピピッ。お客さん、いい顔してる。大勝負の前の顔だ。',
     ]), [
       { label: 'トリックカードを買う', value: 'shop', primary: true },
       { label: '話を聞く', value: 'talk' },
@@ -99,7 +99,7 @@ const H = {
   },
 
   async jukebox() {
-    const c = await say('ジュークボックス', `今かかっているのは「${S.settings.style === 'jazz' ? 'ジャズ' : 'ローファイ・ヒップホップ'}」。連勝が伸びるほど、テンポと緊張感が上がっていく。`, [
+    const c = await say('ジュークボックス', `今かかっているのは「${S.settings.style === 'jazz' ? 'ジャズ' : 'ローファイ・ヒップホップ'}」。勝負が終盤になるほど、勝つほど、テンポと緊張感が上がっていく。`, [
       { label: 'ローファイにする', value: 'lofi', primary: S.settings.style !== 'lofi' },
       { label: 'ジャズにする', value: 'jazz', primary: S.settings.style !== 'jazz' },
       { label: 'そのまま', value: null },
@@ -135,9 +135,11 @@ const H = {
   async hall() {
     seen('hall');
     const st = S.stats;
+    const best = COURSES.map((n) => `${n}ターン：${st.best[n] ? `${st.best[n]}勝` : '—'}`).join('　');
     await say('HALL OF DREAMS', [
-      `あなたの獲得メダル：${fmt(S.medals)} 枚\n最高ドリーム：${st.bestDream ? st.bestDream + '連勝' : 'まだなし'}　ドリーム達成：${st.dreams} 回`,
-      '「獲得メダル ランキング」は準備中。メダルはドリーム達成で増え、減ることはない。',
+      `あなたの獲得メダル：${fmt(S.medals)} 枚\n勝ち越し：${st.clears} 回　全勝：${st.perfects} 回`,
+      `自己ベスト（最多勝利数）\n${best}`,
+      '「獲得メダル ランキング」は準備中。メダルは勝った数だけ増え、減ることはない。',
     ]);
   },
 
@@ -222,10 +224,10 @@ const H = {
       return dialog({ speaker: noa.NAME, portrait: noa.portrait('smile'), text: pick(['……今夜も、いい夜景ですね。', 'テーブルで待っています。正々堂々、ね。']) });
     }
     const c = noa.ROOF_CHAPTERS[ch];
-    if (S.stats.dreams < c.need) {
+    if (clearCount() < c.need) {
       return dialog({
         speaker: noa.NAME, portrait: noa.portrait('calm'),
-        text: ['……今は、黙って夜景を見ていたい気分です。', `（ドリーム達成をあと${c.need - S.stats.dreams}回重ねたら、また話しかけてみよう）`],
+        text: ['……今は、黙って夜景を見ていたい気分です。', `（勝負で勝ち越し（配当が賭け金以上）をあと${c.need - clearCount()}回重ねたら、また話しかけてみよう）`],
       });
     }
     await dialog({ speaker: noa.NAME, portrait: noa.portrait(ch >= 4 ? 'smile' : ch === 2 ? 'sad' : 'calm'), text: c.text.map(noa.named) });
@@ -277,9 +279,9 @@ const H = {
 
 const NOA_FILE = [
   '【ディーラー・ファイル No.21：ノア】',
-  '元・常連客。7連勝を宣言し、6勝目のあとでクラッシュ。負債を肩代わりする条件で専属ディーラーとなる。',
-  '指示①：客が3連勝以上したら攻めに転じること。17でも引け。\n指示②：高い連勝を宣言した客には“底”を使え。',
-  '備考：夢を宣言する客を見ているときの本人が、一番楽しそうにしている。',
+  '元・常連客。旧ルール（連勝宣言）の時代に7連勝を宣言し、6勝目のあとでクラッシュ。負債を肩代わりする条件で専属ディーラーとなる。',
+  '指示①：その勝負で客が3勝したら攻めに転じること。17でも引け。\n指示②：5ターン以上の勝負で客が2勝したら“底”を使え。',
+  '備考：勝負に挑む客を見ているときの本人が、一番楽しそうにしている。',
 ];
 
 export async function handle(id) {
@@ -301,7 +303,7 @@ export function markerState(id) {
   };
   if (id === 'roofnoa') {
     const ch = noa.ROOF_CHAPTERS[S.roofChapter];
-    return ch && S.stats.dreams >= ch.need ? 'new' : 'npc';
+    return ch && clearCount() >= ch.need ? 'new' : 'npc';
   }
   if (id in map) return map[id] ? 'done' : 'new';
   return 'npc';
@@ -319,8 +321,9 @@ function jinHint() {
   if (S.passes.basement && !S.safeOpen) hints.push('地下の金庫はノアの物さ。4桁、色の順番が鍵らしい。ラウンジ中に色の数字が散らばってる。');
   if (S.safeOpen && !S.passes.owner) hints.push('オーナー室には、ノアの秘密のファイルがあるとか。……ボクは何も言ってないよ。');
   if (S.passes.owner && !S.terminalOpen) hints.push('オーナーは、自分の好きなカクテルの名前を何にでも使うのさ。黒板のメニュー、見たかい？');
-  if (S.passes.roof && S.roofChapter < 5) hints.push('ノアは休憩になると、屋上で夜景を見てる。ドリームを重ねた客には、少しだけ口が軽くなるらしい。');
-  hints.push('ジャスト21で勝つと、配当倍率にボーナスがつく。ラッキーカードはAだね。');
+  if (S.passes.roof && S.roofChapter < 5) hints.push('ノアは休憩になると、屋上で夜景を見てる。勝ち越しを重ねた客には、少しだけ口が軽くなるらしい。');
+  hints.push('ジャスト21で勝つと、最後の配当倍率に +0.2。ラッキーカードはAだね。');
+  hints.push('長い勝負ほど、全勝したときの配当はとんでもない。15ターン全勝なら ×100 だってさ。');
   hints.push('トリックは1回の勝負に3枚まで。どれを持ち込むかも勝負のうちさ。');
   return hints[0];
 }

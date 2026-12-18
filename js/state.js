@@ -17,9 +17,15 @@ const fresh = () => ({
   noTrickery: false,
   talkIndex: 0,
   stats: {
-    sets: 0, dreams: 0, crashes: 0, rounds: 0, wins: 0, losses: 0, pushes: 0,
-    just21: 0, bestStreak: 0, bestDream: 0, biggestPayout: 0, cheatsCaught: 0,
-    rescues: 0, targetSum: 0,
+    matches: 0,          // 勝負した回数
+    clears: 0,           // 勝ち越した回数（配当が賭け金以上）
+    perfects: 0,         // 全勝した回数
+    crashes: 0,          // 1勝もできなかった回数
+    best: { 3: 0, 5: 0, 10: 0, 15: 0 },   // ターン数ごとの最多勝利数（自己ベスト）
+    rounds: 0, wins: 0, losses: 0, pushes: 0,
+    just21: 0, biggestPayout: 0, cheatsCaught: 0, rescues: 0,
+    betRatioSum: 0,      // 賭け金 ÷ 所持チップ の合計（プレイスタイルの判定用）
+    sets: 0, dreams: 0,  // 旧ルール（連勝宣言）時代の記録。古いセーブとの互換のために残す
   },
   settings: { bgm: 0.55, sfx: 0.8, style: 'lofi', sens: 1, quality: 'auto' },
   profile: { name: '', memberNo: '', joined: '' },
@@ -62,7 +68,10 @@ export function resetSave() {
 }
 
 export const hasProgress = () =>
-  !!(S.profile.name || S.stats.sets > 0 || S.medals > 0 || Object.keys(S.found).length > 0);
+  !!(S.profile.name || S.stats.matches > 0 || S.stats.sets > 0 || S.medals > 0 || Object.keys(S.found).length > 0);
+
+// 屋上でノアが心を開く進み具合：勝ち越した回数（旧ルールのドリーム達成も数える）
+export const clearCount = () => S.stats.clears + S.stats.dreams;
 
 export function ensureMemberNo() {
   if (!S.profile.memberNo) S.profile.memberNo = `0021-${String(Math.floor(1000 + Math.random() * 9000))}`;
@@ -101,12 +110,12 @@ export function giveClue(id) {
   return true;
 }
 
-// プレイスタイル（宣言した目標連勝数の平均で判定）
+// プレイスタイル（所持チップのうち、毎回どれくらい賭けるかで判定）
 export function playStyle() {
-  if (S.stats.sets < 2) return 'new';
-  const avg = S.stats.targetSum / S.stats.sets;
-  if (avg <= 2) return 'safe';
-  if (avg >= 4) return 'reckless';
+  if (S.stats.matches < 2) return 'new';
+  const avg = S.stats.betRatioSum / S.stats.matches;
+  if (avg <= 0.2) return 'safe';
+  if (avg >= 0.6) return 'reckless';
   return 'balanced';
 }
 
@@ -114,5 +123,5 @@ export const STYLE_LABEL = {
   new: 'まだ見えない',
   safe: '堅実派',
   balanced: '勝負師',
-  reckless: '無謀な夢追い人',
+  reckless: '一発勝負の夢追い人',
 };

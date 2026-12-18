@@ -1,6 +1,6 @@
 // 起動演出（YUKIGROUP ロゴ）、タイトル画面、はじめての人向けチュートリアル
 import { S, save, hasProgress, cleanName, setName, ensureMemberNo } from './state.js';
-import { VERSION, PUBLISHER, NAME_MAX, DREAM, MAX_LOADOUT } from './data.js';
+import { VERSION, PUBLISHER, NAME_MAX, MAX_LOADOUT, COURSES, payMult, JUST21_BONUS } from './data.js';
 import { $, esc, fmt, openPanel, toast, chipIcon, medalIcon } from './ui.js';
 import { logoSVG } from './brand.js';
 import * as audio from './audio.js';
@@ -149,8 +149,8 @@ function stepHowTo() {
   return `
     <div class="flow">
       <div class="flow-c"><span class="fn">1</span><div class="fi">${ICON.explore}</div><b>探索</b><p>ラウンジを歩いて、ノアの癖（手がかり）、隠れたチップ、トリックカードを集める。</p></div>
-      <div class="flow-c"><span class="fn">2</span><div class="fi">${ICON.declare}</div><b>ドリーム宣言</b><p>ノアのテーブルで、賭けるチップと「何連勝するか」を宣言。目標が高いほど倍率アップ（1連勝 ×${DREAM[1].mult} 〜 7連勝 ×${DREAM[7].mult}）。</p></div>
-      <div class="flow-c"><span class="fn">3</span><div class="fi">${ICON.battle}</div><b>21バトル</b><p>ノアと交互にカードを引き、21に近いほうが勝ち。22以上はバースト（負け）。</p></div>
+      <div class="flow-c"><span class="fn">2</span><div class="fi">${ICON.declare}</div><b>ターン数を決める</b><p>ノアのテーブルで、勝負するターン数（${COURSES.join('・')}）と賭けるチップを決める。</p></div>
+      <div class="flow-c"><span class="fn">3</span><div class="fi">${ICON.battle}</div><b>21バトル</b><p>決めたターン数だけ勝負。ノアと交互にカードを引き、21に近いほうが勝ち。22以上はバースト（負け）。</p></div>
     </div>
     <div class="rule-row">
       <div class="rule"><div class="cards">${card('A')}<em>= 1 か 11</em></div></div>
@@ -158,10 +158,10 @@ function stepHowTo() {
       <div class="rule"><div class="cards">${card('2〜10', '♣')}<em>= 数字どおり</em></div></div>
     </div>
     <div class="result-row">
-      <div class="res dream"><b>DREAM</b><p>宣言どおり勝ち続けたら<strong>ドリーム達成</strong>。チップとメダルを獲得！</p></div>
-      <div class="res crash"><b>CRASH</b><p>途中で1敗でもしたら<strong>クラッシュ</strong>。賭けたチップは没収。</p></div>
+      <div class="res dream"><b>WIN ×${payMult(5, 3)}〜</b><p><strong>勝った回数</strong>で配当が決まる。勝ち越せばチップが増え、全勝なら大当たり（5ターン全勝で ×${payMult(5, 5)}）。</p></div>
+      <div class="res crash"><b>CRASH</b><p>負けても勝負は続く。でも<strong>1勝もできない</strong>と、賭けたチップはすべて砕ける。長い勝負ほど、勝ち数が少ないと配当は出ない。</p></div>
     </div>
-    <p class="note center">トリックカードは1回の勝負に${MAX_LOADOUT}枚まで。ちょうど21で勝つと「ジャスト21」で倍率アップ。</p>`;
+    <p class="note center">トリックカードは1回の勝負に${MAX_LOADOUT}枚まで。ちょうど21で勝つと「ジャスト21」で配当倍率 +${JUST21_BONUS}。</p>`;
 }
 
 const STEPS = [

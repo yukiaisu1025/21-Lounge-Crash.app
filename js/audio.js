@@ -60,12 +60,12 @@ export function setStyle(style) {
   if (crackleGain) crackleGain.gain.setTargetAtTime(M.style === 'lofi' ? 0.05 : 0.018, ctx.currentTime, 0.3);
 }
 
-// mode: 'explore' | 'battle'。連勝が伸びるほどテンポと緊張感が上がる
-export function setMood(mode, streak = 0, target = 1) {
+// mode: 'explore' | 'battle'。
+// progress = 勝負の進み具合（0〜1）、heat = 勝利数 ÷ ターン数（0〜1）。終盤ほど、勝つほどテンポと緊張感が上がる
+export function setMood(mode, progress = 0, heat = 0) {
   if (mode === 'battle') {
-    const prog = target ? streak / target : 0;
-    M.intensity = Math.min(1, 0.28 + prog * 0.72);
-    M.extraBpm = streak * 7;
+    M.intensity = Math.min(1, 0.28 + progress * 0.5 + heat * 0.3);
+    M.extraBpm = Math.round(progress * 16 + heat * 18);
   } else {
     M.intensity = 0;
     M.extraBpm = 0;

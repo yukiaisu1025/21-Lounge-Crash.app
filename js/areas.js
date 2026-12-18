@@ -1,7 +1,7 @@
 // 4つのエリアの3D配置。interact() で登録した物が「調べる」対象になる。
 import * as THREE from '../vendor/three.module.min.js';
 import * as TX from './textures.js';
-import { MAT, mesh, boxG, cylG, glowSprite, sign, panel, stool, sofa, roundTable, plant, pillar, bottle, chipStack, crate, elevatorDoor, makeNoa, noaBlink, makeBartender } from './models.js';
+import { MAT, mesh, boxG, cylG, glowSprite, sign, panel, stool, sofa, roundTable, plant, pillar, bottle, chipStack, crate, elevatorDoor, makeNoa, noaBlink, makeBartender, cocktailGlass } from './models.js';
 import { COCKTAILS } from './data.js';
 
 // エリア組み立て用の道具
@@ -116,6 +116,7 @@ function main() {
     card.rotation.z = (i - 1) * 0.12;
     table.add(card);
   }
+  table.add(cocktailGlass().translateX(-0.5).translateY(0.85).translateZ(0.16));   // ノアの一杯
   A.add(table, 0, 0, -4);
   const noa = makeNoa();
   A.add(noa, 0, 0, -4.75);
@@ -202,10 +203,10 @@ function main() {
     TX.framedText(g, w, h, {
       title: 'NOA — MATCH RECORDS', size: 28,
       lines: [
-        '#0398  宣言3  ノア17でスタンド → 客の勝ち',
-        '#0412  宣言5  客18 vs ノア17 → ノアが引いて20',
-        '#0455  宣言2  ノア16 → 引いてバースト',
-        '#0471  宣言4  客19 vs ノア18 → ノアが引いて21',
+        '#0398  5ターン勝負  ノア17でスタンド → 客の勝ち',
+        '#0412  10ターン勝負  客18 vs ノア17 → ノアが引いて20',
+        '#0455  3ターン勝負  ノア16 → 引いてバースト',
+        '#0471  5ターン勝負  客19 vs ノア18 → ノアが引いて21',
         ['※ 赤ペンの書き込み：「16以下は必ず引く。負けてたら17以上でも追ってくる」', '#ff7bc0', 26],
       ],
     });
@@ -297,7 +298,7 @@ function main() {
 
   // 殿堂ボード（ランキング予定地）
   const hall = panel(TX.board('hall', 768, 512, (g, w, h) => TX.framedText(g, w, h, {
-    title: 'HALL OF DREAMS', size: 30, lines: [['獲得メダル ランキング', '#f3d58a', 34], ['', '#fff', 20], ['COMING SOON', '#c77dff', 40], ['ドリーム達成でメダルを集めよう', '#bfb3d6', 26]],
+    title: 'HALL OF DREAMS', size: 30, lines: [['獲得メダル ランキング', '#f3d58a', 34], ['', '#fff', 20], ['COMING SOON', '#c77dff', 40], ['勝った数だけメダルが増える', '#bfb3d6', 26]],
   })), 2.4, 1.6);
   A.add(hall, -6.5, 2.1, D / 2 - 0.04, Math.PI);
   A.interact('hall', 'HALL OF DREAMS（記録）', hall, [-6.5, 1.5, 8.2], 3.2, 1.2);
@@ -615,8 +616,8 @@ function roof() {
     A.add(sg2);
   }
 
-  // ノア（休憩中）
-  const noa = makeNoa();
+  // ノア（休憩中。グラスを持っている）
+  const noa = makeNoa({ glass: true });
   A.add(noa, 0.5, 0, -6.1, Math.PI);
   A.circle(0.5, -6.1, 0.4);
   A.interact('roofnoa', 'ノア（休憩中）', noa, [0.5, 1.3, -5.6], 2.6, 0, [0.5, 2.1, -6.1]);

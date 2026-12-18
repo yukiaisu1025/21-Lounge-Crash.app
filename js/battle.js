@@ -1,6 +1,8 @@
-// ベット＆ドリーム宣言 と 21カードバトル
+// 勝負の準備（ターン数・賭け金）と 21カードバトル
+// ルール：決めたターン数のあいだに、ノアに何回勝てるか。最後に勝利数で配当が決まる。
 import { S, save, playStyle } from './state.js';
-import { TRICKS, TRICK_ORDER, DREAM, MAX_TARGET, MIN_BET, MAX_LOADOUT, JUST21_BONUS, CHEAT, TELL_ORDER, RESCUE_CHIPS } from './data.js';
+import { TRICKS, TRICK_ORDER, MIN_BET, MAX_LOADOUT, JUST21_BONUS, CHEAT, TELL_ORDER, RESCUE_CHIPS,
+  COURSES, COURSE_TIME, payMult, medalsFor, RHYTHM_WINS } from './data.js';
 import * as audio from './audio.js';
 import * as noa from './noa.js';
 import { $, esc, fmt, openPanel, dialog, confirmBox, toast, refreshHUD, chipIcon, medalIcon, trickCardHTML } from './ui.js';
@@ -15,11 +17,15 @@ const pick = (a) => a[Math.floor(Math.random() * a.length)];
 let hooks = { onEnter() {}, onExit() {} };
 export function setHooks(h) { hooks = { ...hooks, ...h }; }
 
-let set = null;   // 1セット（ドリーム宣言〜達成/クラッシュ）
-let R = null;     // 1ラウンド
+let set = null;   // 1回の勝負（n ターン）
+let R = null;     // 1ターン
 let busy = false;
 let root = null;
-let last = { bet: 50, target: 2 };
+let last = { bet: 50, n: 5 };
+
+// 今の勝利数での配当倍率（ジャスト21のボーナス込み）
+const multNow = (m = set) => Math.round((payMult(m.n, m.wins) + m.just21s * JUST21_BONUS) * 100) / 100;
+const fmtMult = (x) => `×${+x.toFixed(2)}`;
 
 export const inBattle = () => !!root;
 
@@ -48,7 +54,7 @@ export async function openTable() {
   const choice = await dialog({
     speaker: noa.NAME, portrait: noa.portrait('calm'), text: noa.line('greet'),
     choices: [
-      { label: '勝負する（ドリーム宣言）', value: 'play', primary: true },
+      { label: '勝負する', value: 'play', primary: true },
       { label: '話す', value: 'talk' },
       { label: '立ち去る', value: null },
     ],
@@ -60,7 +66,7 @@ export async function openTable() {
   }
 }
 
-// ============ ベット＆ドリーム宣言 ============
+// ============ 勝負の準備（ターン数と賭け金） ============
 export async function openBet(fromBattle = false) {
   if (S.chips < MIN_BET) {
     await dialog({ speaker: noa.NAME, portrait: noa.portrait('smile'), text: [noa.line('rescue'), `再起チップ ${RESCUE_CHIPS} 枚を受け取った。`] });
@@ -70,14 +76,19 @@ export async function openBet(fromBattle = false) {
     audio.sfx.coins(5);
   }
   let bet = Math.max(MIN_BET, Math.min(last.bet, S.chips));
-  let target = last.target;
+  let n = COURSES.includes(last.n) ? last.n : 5;
   let started = false;
   const load = {};
   const loadCount = () => Object.values(load).reduce((a, b) => a + b, 0);
 
   const p = openPanel(`
-    <h2 class="ph">ドリーム宣言</h2>
+    <h2 class="ph">勝負の準備</h2>
+    <p class="note bet-rule">決めたターン数のあいだに、ノアに<b>何回勝てるか</b>。最後に勝った回数で配当が決まる。</p>
     <div class="bet-grid">
+      <section>
+        <h3>ターン数</h3>
+        <div class="courses">${COURSES.map((c) => `<button class="tgt" data-c="${c}"><b>${c}</b><small>ターン</small><em>${S.stats.best[c] ? `ベスト ${S.stats.best[c]}勝` : COURSE_TIME[c]}</em></button>`).join('')}</div>
+      </section>
       <section>
         <h3>賭けるチップ</h3>
         <div class="bet-amt">
@@ -92,10 +103,10 @@ export async function openBet(fromBattle = false) {
         </div>
         <p class="note">所持 ${chipIcon}<b id="bet-have"></b></p>
       </section>
-      <section>
-        <h3>目標連勝数</h3>
-        <div class="targets">${DREAM.slice(1).map((d, i) => `<button class="tgt" data-t="${i + 1}"><b>${i + 1}</b><small>×${d.mult}</small></button>`).join('')}</div>
-        <p class="payout" id="bet-pay"></p>
+      <section class="full">
+        <h3>勝った回数ごとの配当 <small>賭け金 × 倍率 が戻ってくる</small></h3>
+        <div class="paytable" id="bet-pay"></div>
+        <p class="note">ジャスト21で勝つたびに、倍率 +${JUST21_BONUS}。途中でやめると、残りのターンは負け扱い。</p>
       </section>
       <section class="full">
         <h3>持ち込むトリック <small id="bet-load"></small></h3>
@@ -103,7 +114,7 @@ export async function openBet(fromBattle = false) {
       </section>
     </div>
     <div class="noa-say"><div class="mini-p">${noa.portrait('calm')}</div><p id="bet-noa"></p></div>
-    <button class="btn primary big wide-btn" id="bet-go">ドリーム宣言！</button>
+    <button class="btn primary big wide-btn" id="bet-go">勝負開始！</button>
   `, { cls: 'wide bet', onClose: () => { if (fromBattle && !started) hooks.onExit(); } });
   const el = p.el;
 
@@ -111,22 +122,24 @@ export async function openBet(fromBattle = false) {
     bet = Math.max(MIN_BET, Math.min(bet, S.chips));
     el.querySelector('#bet-v').textContent = fmt(bet);
     el.querySelector('#bet-have').textContent = fmt(S.chips);
-    el.querySelectorAll('.tgt').forEach((b) => b.classList.toggle('on', +b.dataset.t === target));
-    const d = DREAM[target];
-    el.querySelector('#bet-pay').innerHTML =
-      `ドリーム達成で ${chipIcon}<b>${fmt(bet * d.mult)}</b>　${medalIcon}<b>+${d.medals}</b><br><small>${target}連勝する前に1敗でもするとクラッシュ</small>`;
+    el.querySelectorAll('[data-c]').forEach((b) => b.classList.toggle('on', +b.dataset.c === n));
+    el.querySelector('#bet-pay').innerHTML = Array.from({ length: n + 1 }, (_, w) => {
+      const m = payMult(n, w);
+      const cls = w === n ? 'perfect' : m >= 1 ? 'up' : m > 0 ? '' : 'zero';
+      return `<div class="pt ${cls}"><span>${w === n ? '全勝' : `${w}勝`}</span><b>${fmtMult(m)}</b><small>${m ? fmt(Math.floor(bet * m)) : '—'}</small></div>`;
+    }).join('');
     const owned = TRICK_ORDER.filter((id) => S.tricks[id] > 0);
     el.querySelector('#bet-load').textContent = `${loadCount()} / ${MAX_LOADOUT}`;
     el.querySelector('#bet-tricks').innerHTML = owned.length
       ? owned.map((id) => `<button class="lt ${load[id] ? 'on' : ''}" data-l="${id}" aria-label="${TRICKS[id].name}">
           ${trickCardHTML(id, null)}<span class="lt-k">${load[id] || 0} / ${S.tricks[id]}</span></button>`).join('')
       : '<p class="note">トリックカードを持っていない。バーのジンから買うか、ラウンジで探そう。</p>';
-    if (talk) el.querySelector('#bet-noa').textContent = noa.line('declare', target);
+    if (talk) el.querySelector('#bet-noa').textContent = noa.line('course', n);
   };
   const step = () => (bet < 100 ? 10 : bet < 500 ? 50 : bet < 2000 ? 100 : 500);
 
   el.addEventListener('click', (e) => {
-    const b = e.target.closest('[data-b],[data-p],[data-t],[data-l],#bet-go');
+    const b = e.target.closest('[data-b],[data-p],[data-c],[data-l],#bet-go');
     if (!b) return;
     audio.sfx.click();
     if (b.dataset.b) {
@@ -137,8 +150,8 @@ export async function openBet(fromBattle = false) {
       const v = b.dataset.p;
       bet = v === 'half' ? Math.floor(S.chips / 20) * 10 : v === 'all' ? S.chips : +v;
       audio.sfx.chip();
-    } else if (b.dataset.t) {
-      target = +b.dataset.t;
+    } else if (b.dataset.c) {
+      n = +b.dataset.c;
       render(true);
       return;
     } else if (b.dataset.l) {
@@ -149,13 +162,13 @@ export async function openBet(fromBattle = false) {
     } else if (b.id === 'bet-go') {
       if (S.chips < MIN_BET) return;
       bet = Math.max(MIN_BET, Math.min(bet, S.chips));
-      last = { bet, target };
+      last = { bet, n };
+      S.stats.betRatioSum += bet / S.chips;
       S.chips -= bet;
-      S.stats.sets++;
-      S.stats.targetSum += target;
+      S.stats.matches++;
       for (const id in load) S.tricks[id] -= load[id];
       save(); refreshHUD();
-      set = { bet, target, streak: 0, bonus: 1, just21s: 0, load: { ...load }, doubled: false, done: false };
+      set = { bet, n, turn: 0, wins: 0, results: [], just21s: 0, load: { ...load }, doubled: false, done: false };
       started = true;
       p.close();
       startBattle();
@@ -163,7 +176,7 @@ export async function openBet(fromBattle = false) {
     }
     render();
   });
-  el.querySelector('#bet-noa').textContent = noa.line('declare', target);
+  el.querySelector('#bet-noa').textContent = noa.line('course', n);
   render();
 }
 
@@ -175,13 +188,14 @@ function startBattle() {
     root.innerHTML = `
       <header class="b-top">
         <div class="b-info">
+          <span>ターン <b id="b-turn"></b></span>
+          <span>勝利 <b id="b-wins"></b></span>
+          <span>配当 <b id="b-mult"></b></span>
           <span>賭け金 <b id="b-bet"></b></span>
-          <span>目標 <b id="b-target"></b></span>
-          <span>倍率 <b id="b-mult"></b></span>
           <span>所持 <b id="b-chips"></b></span>
         </div>
-        <div class="pips" id="b-pips" aria-label="連勝数"></div>
-        <button class="btn small ghost" id="b-quit">降りる</button>
+        <div class="pips" id="b-pips" aria-label="各ターンの結果"></div>
+        <button class="btn small ghost" id="b-quit">やめる</button>
       </header>
       <section class="b-noa">
         <div class="b-portrait" id="b-portrait"></div>
@@ -243,12 +257,14 @@ async function onBattleClick(e) {
   if (b.id === 'b-quit') {
     audio.sfx.click();
     if (!set || set.done) return exitBattle();
-    const ok = await confirmBox('勝負を降りますか？ 賭け金は没収（クラッシュ扱い）になります。', '降りる', '続ける');
+    const m = multNow();
+    const ok = await confirmBox(`ここで勝負をやめますか？ 残り ${set.n - set.turn} ターンは負け扱いで精算します（今 ${set.wins}勝 → 配当 ${fmtMult(m)}）。`, 'やめて精算', '続ける');
     if (ok && set && !set.done) {
-      S.stats.crashes++;
-      returnLoadout();
-      exitBattle();
-      toast('勝負を降りた。賭け金は没収された。');
+      if (R) R.over = true;
+      while (set.results.length < set.n) set.results.push('lose');
+      set.turn = set.n;
+      busy = true;
+      finish(true);
     }
   }
 }
@@ -290,13 +306,13 @@ async function startRound() {
   renderTop();
   renderAct();
   renderHands();
-  say(noa.line('roundStart', set.streak), set.streak >= 3 ? 'smirk' : 'calm');
-  audio.setMood('battle', set.streak, set.target);
+  say(noa.line('roundStart', { turn: set.turn, n: set.n, wins: set.wins }), set.wins >= RHYTHM_WINS ? 'smirk' : 'calm');
+  audio.setMood('battle', set.turn / set.n, set.wins / set.n);
   await sleep(350);
   await deal('p'); await deal('n'); await deal('p'); await deal('n');
   R.holeHigh = R.n[0].v >= 10;
   if (S.clues.earring && R.holeHigh) log('ノアが三日月のイヤリングに、そっと触れた。');
-  if (set.streak >= 3) log(noa.line('aggressive'));
+  if (set.wins >= RHYTHM_WINS) log(noa.line('aggressive'));
   renderNotes();
   say(null);
   if (total(R.p).t === 21) {
@@ -363,7 +379,7 @@ function noaWantsHit() {
   const p = total(R.p).t;
   if (n >= 21) return false;
   if (n <= 16) return true;                      // 癖①：16以下は必ず引く
-  if (set.streak >= 3 && n === 17) return true;  // 癖③：攻めのリズム
+  if (set.wins >= RHYTHM_WINS && n === 17) return true;  // 癖③：攻めのリズム
   if (p <= 21 && p > n) return true;             // 癖①：負けていれば追う
   return false;
 }
@@ -394,7 +410,7 @@ async function noaTurn() {
 
 async function noaDraw() {
   let c = null, cheated = false;
-  if (!S.noTrickery && set.target >= CHEAT.minTarget && set.streak >= CHEAT.minStreak && !R.cheatDone && Math.random() < CHEAT.chance) {
+  if (!S.noTrickery && set.n >= CHEAT.minTurns && set.wins >= CHEAT.minWins && !R.cheatDone && Math.random() < CHEAT.chance) {
     let best = -1, bi = -1;
     for (let i = 0; i < Math.min(6, R.deck.length); i++) {
       const t = total([...R.n, R.deck[i]]).t;
@@ -466,88 +482,105 @@ async function endRound(result, why = '') {
   busy = true;
   renderAct();
   await revealHole();
-  if (result === 'lose' && R.mirror) {
-    result = 'push';
-    log('ミラー・チップが負けを映し返した！');
+  if (R.mirror && result !== 'win') {
+    result = result === 'lose' ? 'push' : 'win';
+    log(result === 'win' ? 'ミラー・チップが引き分けを勝ちに映し返した！' : 'ミラー・チップが負けを引き分けに映し返した！');
     audio.sfx.trick();
   }
+  if (!set || set.done) return;
   S.stats.rounds++;
+  set.turn++;
+  set.results.push(result);
   const pt = total(R.p).t;
+  const lastTurn = set.turn >= set.n;
+  const sub = `${set.turn} / ${set.n} ターン終了 ・ ${set.wins + (result === 'win' ? 1 : 0)}勝`;
 
   if (result === 'win') {
     S.stats.wins++;
-    set.streak++;
-    S.stats.bestStreak = Math.max(S.stats.bestStreak, set.streak);
+    set.wins++;
     const just = pt === 21;
-    if (just) { set.bonus *= JUST21_BONUS; set.just21s++; S.stats.just21++; }
+    if (just) { set.just21s++; S.stats.just21++; }
     save();
     renderTop();
-    if (set.streak >= set.target) return dream(just);
-    audio.setMood('battle', set.streak, set.target);
     if (just) {
       audio.sfx.just21();
       say(noa.line('just21'), 'surprised');
-      banner('JUST 21', `配当倍率 ×${JUST21_BONUS} ボーナス！　${set.streak} / ${set.target} 連勝`, 'gold');
+      banner('JUST 21', `${sub} ・ 配当倍率 +${JUST21_BONUS}`, 'gold');
     } else {
       audio.sfx.win();
-      say(why === 'noabust' ? noa.line('noaBust') : set.streak >= 3 ? noa.line('winHigh') : noa.line('win'), why === 'noabust' ? 'sad' : 'smile');
-      banner('WIN', `${set.streak} / ${set.target} 連勝`, 'win');
+      say(why === 'noabust' ? noa.line('noaBust') : set.wins >= RHYTHM_WINS ? noa.line('winHigh') : noa.line('win'), why === 'noabust' ? 'sad' : 'smile');
+      banner('WIN', sub, 'win');
     }
-    return showNext([{ label: `次のラウンドへ（${set.streak + 1}戦目）`, act: 'round', primary: true }]);
-  }
-  if (result === 'push') {
+  } else if (result === 'push') {
     S.stats.pushes++;
     save();
+    renderTop();
     audio.sfx.push();
     say(noa.line('push'), 'calm');
-    banner('PUSH', '引き分け — 連勝数はそのまま', 'push');
-    return showNext([{ label: '配り直す', act: 'round', primary: true }]);
+    banner('PUSH', `${sub} ・ 引き分け`, 'push');
+  } else {
+    S.stats.losses++;
+    save();
+    renderTop();
+    if (why === 'bust') { audio.sfx.bust(); say(noa.line('playerBust'), 'smirk'); log(`バースト！ 合計 ${pt}`); }
+    else { audio.sfx.push(); say(noa.line('noaWin'), 'smirk'); }
+    banner('LOSE', sub, 'lose');
   }
-  // 負け → クラッシュ
-  S.stats.losses++;
-  if (why === 'bust') { audio.sfx.bust(); say(noa.line('playerBust'), 'smirk'); log(`バースト！ 合計 ${pt}`); }
-  else say(noa.line('noaWin'), 'smirk');
-  await sleep(750);
-  return crash();
+  audio.setMood('battle', set.turn / set.n, set.wins / set.n);
+  if (lastTurn) {
+    await sleep(1300);
+    return finish();
+  }
+  return showNext([{ label: `次のターンへ（${set.turn + 1} / ${set.n}）`, act: 'round', primary: true }]);
 }
 
-async function crash() {
-  S.stats.crashes++;
-  save();
-  audio.duck(2.4);
-  audio.sfx.crash();
-  root.classList.remove('shake');
-  void root.offsetWidth;
-  root.classList.add('shake');
-  shards();
-  say(noa.line('crash'), playStyle() === 'reckless' ? 'smile' : 'sad');
-  banner('CRASH', `${fmt(set.bet)} チップの夢は砕け散った`, 'crash');
-  returnLoadout();
+// ============ 精算（最後のターンのあと／途中でやめたとき） ============
+async function finish(quit = false) {
+  if (!set || set.done) return;
   set.done = true;
-  audio.setMood('battle', 0, 4);
-  showNext([{ label: 'もう一度ドリーム宣言', act: 'again', primary: true }, { label: 'ラウンジに戻る', act: 'exit' }]);
-}
-
-async function dream(just) {
-  const d = DREAM[set.target];
-  const payout = Math.floor(set.bet * d.mult * set.bonus);
-  const medals = d.medals + set.just21s;
+  const { n, wins, bet } = set;
+  const mult = multNow();
+  const payout = Math.floor(bet * mult);
+  const medals = medalsFor(n, wins) + set.just21s;
+  const st = S.stats;
+  const newBest = wins > (st.best[n] || 0);
+  if (newBest) st.best[n] = wins;
   S.chips += payout;
   S.medals += medals;
-  S.stats.dreams++;
-  S.stats.bestDream = Math.max(S.stats.bestDream, set.target);
-  S.stats.biggestPayout = Math.max(S.stats.biggestPayout, payout);
+  st.biggestPayout = Math.max(st.biggestPayout, payout);
+  const grade = wins >= n ? 'perfect' : mult >= 1 ? 'clear' : wins > 0 ? 'result' : 'crash';
+  if (grade === 'perfect') st.perfects++;
+  if (mult >= 1) st.clears++;
+  if (wins === 0) st.crashes++;
   returnLoadout();
-  set.done = true;
   save();
   refreshHUD();
-  audio.sfx.dream();
-  confetti();
-  say(noa.line('dream'), 'smile');
-  banner('DREAM', `${set.target}連勝達成！ ${just ? 'ジャスト21で締めくくり！ ' : ''}`, 'dream',
-    `<div class="payout-big">${chipIcon}<b>+${fmt(payout)}</b><span>${medalIcon}<b>+${medals}</b> メダル</span></div>`);
-  audio.setMood('battle', 0, 4);
-  showNext([{ label: 'もう一度ドリーム宣言', act: 'again', primary: true }, { label: 'ラウンジに戻る', act: 'exit' }]);
+  renderTop();
+
+  const sub = `${n}ターンで ${wins}勝${quit ? '（途中でやめた）' : ''}`;
+  const extra = `<div class="payout-big">${chipIcon}<b>+${fmt(payout)}</b><span>${medalIcon}<b>+${medals}</b> メダル</span></div>
+    <div class="br-d">配当 ${fmtMult(mult)}（賭け金 ${fmt(bet)}）${newBest ? '<em>自己ベスト更新！</em>' : ''}</div>`;
+  if (grade === 'crash') {
+    audio.duck(2.4);
+    audio.sfx.crash();
+    root.classList.remove('shake');
+    void root.offsetWidth;
+    root.classList.add('shake');
+    shards();
+    say(noa.line('crash'), playStyle() === 'reckless' ? 'smile' : 'sad');
+    banner('CRASH', `${sub} ……1勝もできなかった`, 'crash', extra);
+  } else if (grade === 'result') {
+    audio.sfx.push();
+    say(noa.line('result'), 'calm');
+    banner('RESULT', sub, 'push', extra);
+  } else {
+    audio.sfx.dream();
+    confetti();
+    say(noa.line(grade), 'smile');
+    banner(grade === 'perfect' ? 'PERFECT' : 'CLEAR', grade === 'perfect' ? `${n}ターン 全勝！` : `${sub} ・ 勝ち越し！`, 'dream', extra);
+  }
+  audio.setMood('battle', 0, 0);
+  showNext([{ label: 'もう一度勝負する', act: 'again', primary: true }, { label: 'ラウンジに戻る', act: 'exit' }]);
 }
 
 // ============ トリックカード ============
@@ -558,7 +591,7 @@ function trickBlock(id) {
     case 'reverse': return R.reverseNext ? 'すでに使っている。' : '';
     case 'swap': return R.n.length >= 2 && R.p.length >= 1 ? '' : '入れ替えるカードがない。';
     case 'double':
-      if (set.doubled) return 'このセットではもう使った。';
+      if (set.doubled) return 'この勝負ではもう使った。';
       if (S.chips < set.bet) return `追加の賭け金（${fmt(set.bet)}チップ）が足りない。`;
       return R.lastOnly ? 'すでに使っている。' : '';
     case 'lastcall': return R.lastcall || R.nStood ? 'ノアはもう引かない。' : '';
@@ -603,14 +636,14 @@ async function trickPrompt(id) {
     set.doubled = true;
     R.lastOnly = true;
     refreshHUD();
-    log(`賭け金が ${fmt(set.bet)} チップになった。このラウンドはあと1枚だけ引ける。`);
+    log(`賭け金が ${fmt(set.bet)} チップになった（配当も2倍）。このターンはあと1枚だけ引ける。`);
   } else if (id === 'lastcall') {
     R.lastcall = true;
     R.nStood = true;
     log('ラストコール：ノアはもうカードを引けない。');
   } else if (id === 'mirror') {
     R.mirror = true;
-    log('ミラー・チップが光っている。このラウンドは負けても引き分けになる。');
+    log('ミラー・チップが光っている。このターンの結果が1段階よくなる。');
   }
   save();
   renderTop();
@@ -650,13 +683,19 @@ function renderHands() {
 
 function renderTop() {
   if (!root || !set) return;
+  const cur = Math.min(set.n, set.turn + (R && !R.over ? 1 : 0)) || 1;
+  root.querySelector('#b-turn').textContent = `${cur} / ${set.n}`;
+  root.querySelector('#b-wins').textContent = `${set.wins}勝`;
+  root.querySelector('#b-mult').textContent = fmtMult(multNow());
   root.querySelector('#b-bet').textContent = fmt(set.bet);
   root.querySelector('#b-chips').textContent = fmt(S.chips);
-  root.querySelector('#b-target').textContent = `${set.target}連勝`;
-  const m = DREAM[set.target].mult * set.bonus;
-  root.querySelector('#b-mult').textContent = `×${Number.isInteger(m) ? m : m.toFixed(2)}`;
-  root.querySelector('#b-pips').innerHTML = Array.from({ length: set.target }, (_, i) =>
-    `<i class="${i < set.streak ? 'on' : ''}"></i>`).join('');
+  const label = { win: '勝ち', lose: '負け', push: '引き分け' };
+  root.querySelector('#b-pips').innerHTML = Array.from({ length: set.n }, (_, i) => {
+    const r = set.results[i];
+    const now = !r && i === set.turn && !set.done;
+    return `<i class="${r || ''}${now ? ' now' : ''}" title="${i + 1}ターン目${r ? '：' + label[r] : ''}"></i>`;
+  }).join('');
+  root.querySelector('#b-pips').classList.toggle('many', set.n > 10);
 }
 
 function renderNotes() {
@@ -668,7 +707,7 @@ function renderNotes() {
       : '<li><b>イヤリング</b>触れていない → 伏せ札は9以下</li>');
   }
   if (S.clues.chase) it.push('<li><b>追い込み</b>16以下は必ず引く。負けていれば17以上でも追う</li>');
-  if (S.clues.rhythm) it.push(`<li class="${set.streak >= 3 ? 'hot' : ''}"><b>攻めのリズム</b>${set.streak >= 3 ? '発動中：17でも引く' : '3連勝以上で17でも引く'}</li>`);
+  if (S.clues.rhythm) it.push(`<li class="${set.wins >= RHYTHM_WINS ? 'hot' : ''}"><b>攻めのリズム</b>${set.wins >= RHYTHM_WINS ? '発動中：17でも引く' : `この勝負で${RHYTHM_WINS}勝すると17でも引く`}</li>`);
   if (S.clues.bottom) it.push(`<li><b>ボトムディール</b>${S.noTrickery ? 'ノアはもうイカサマをしない' : '警戒中。手首の動きを見逃さない'}</li>`);
   const unknown = TELL_ORDER.filter((id) => !S.clues[id]).length;
   if (unknown) it.push(`<li class="dim"><b>？？？</b>あと${unknown}つの手がかりがラウンジに眠っている</li>`);

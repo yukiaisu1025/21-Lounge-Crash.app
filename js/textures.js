@@ -272,7 +272,7 @@ export const noaFace = (closed = false) => memo(`noaface${closed ? 1 : 0}`, () =
   for (const s of [-1, 1]) {
     const out = s * 0.55, inn = s * 0.17, cx = s * 0.36;
     // 眉
-    g.strokeStyle = '#9d92bf';
+    g.strokeStyle = '#c25389';
     g.lineWidth = 0.02;
     g.beginPath(); g.moveTo(s * 0.17, E - 0.27); g.quadraticCurveTo(s * 0.35, E - 0.34, s * 0.54, E - 0.25); g.stroke();
     if (closed) {
@@ -291,7 +291,7 @@ export const noaFace = (closed = false) => memo(`noaface${closed ? 1 : 0}`, () =
       g.closePath();
     };
     // アイシャドウ
-    g.strokeStyle = 'rgba(190,100,255,.45)';
+    g.strokeStyle = 'rgba(255,110,175,.4)';
     g.lineWidth = 0.06;
     g.beginPath(); g.moveTo(inn, E - 0.02); g.quadraticCurveTo(cx + s * 0.02, top - 0.05, out + s * 0.02, E - 0.04); g.stroke();
     // 白目と瞳
@@ -302,19 +302,21 @@ export const noaFace = (closed = false) => memo(`noaface${closed ? 1 : 0}`, () =
     g.clip();
     const ix = cx + s * 0.01, iy = E + 0.01;
     const ir = g.createLinearGradient(0, iy - 0.11, 0, iy + 0.11);
-    ir.addColorStop(0, '#2d0a5c');
-    ir.addColorStop(0.45, '#7b2ff0');
-    ir.addColorStop(1, '#e8c4ff');
+    ir.addColorStop(0, '#4a0b3e');
+    ir.addColorStop(0.5, '#d23c8c');
+    ir.addColorStop(1, '#ffb3d8');
     g.fillStyle = ir;
     g.beginPath(); g.ellipse(ix, iy, 0.1, 0.1, 0, 0, Math.PI * 2); g.fill();
-    g.fillStyle = '#1c0535';
+    g.fillStyle = '#2b0420';
     g.beginPath(); g.ellipse(ix, iy + 0.01, 0.042, 0.052, 0, 0, Math.PI * 2); g.fill();
+    // ひし形のハイライト
     g.fillStyle = '#fff';
-    g.beginPath(); g.ellipse(ix - 0.035, iy - 0.035, 0.03, 0.03, 0, 0, Math.PI * 2); g.fill();
+    const hx = ix - 0.035, hy = iy - 0.035;
+    g.beginPath(); g.moveTo(hx, hy - 0.04); g.lineTo(hx + 0.026, hy); g.lineTo(hx, hy + 0.04); g.lineTo(hx - 0.026, hy); g.closePath(); g.fill();
     g.globalAlpha = 0.8;
     g.beginPath(); g.ellipse(ix + 0.04, iy + 0.05, 0.014, 0.014, 0, 0, Math.PI * 2); g.fill();
     g.globalAlpha = 1;
-    g.strokeStyle = 'rgba(70,20,110,.35)';
+    g.strokeStyle = 'rgba(109,20,80,.32)';
     g.lineWidth = 0.04;
     g.beginPath(); g.moveTo(inn, E - 0.03); g.quadraticCurveTo(cx, top + 0.02, out, E - 0.04); g.stroke();
     g.restore();
@@ -329,7 +331,7 @@ export const noaFace = (closed = false) => memo(`noaface${closed ? 1 : 0}`, () =
     g.lineWidth = 0.012;
     g.beginPath(); g.moveTo(out - s * 0.02, E + 0.02); g.quadraticCurveTo(cx, E + 0.1, inn + s * 0.04, E + 0.05); g.stroke();
   }
-  // 鼻・口・ほくろ
+  // 鼻・口・ひし形の泣きぼくろ
   g.strokeStyle = 'rgba(200,150,130,.9)';
   g.lineWidth = 0.014;
   g.beginPath(); g.moveTo(0.008, E + 0.25); g.quadraticCurveTo(-0.018, E + 0.32, 0.012, E + 0.345); g.stroke();
@@ -339,8 +341,8 @@ export const noaFace = (closed = false) => memo(`noaface${closed ? 1 : 0}`, () =
   g.strokeStyle = 'rgba(232,163,184,.85)';
   g.lineWidth = 0.014;
   g.beginPath(); g.moveTo(-0.035, E + 0.55); g.quadraticCurveTo(0, E + 0.565, 0.035, E + 0.55); g.stroke();
-  g.fillStyle = '#6b4a58';
-  g.beginPath(); g.ellipse(0.31, E + 0.2, 0.012, 0.012, 0, 0, Math.PI * 2); g.fill();
+  g.fillStyle = '#b56bff';
+  g.beginPath(); g.moveTo(0.31, E + 0.175); g.lineTo(0.326, E + 0.2); g.lineTo(0.31, E + 0.225); g.lineTo(0.294, E + 0.2); g.closePath(); g.fill();
   const t = toTex(c);
   t.anisotropy = 8;
   return t;

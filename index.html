@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>21・ラウンジ・クラッシュ</title>
-<meta name="claude:search" content="レトロフューチャーな会員制カジノラウンジを一人称3Dで歩き回り、ディーラーのノアと21（ブラックジャック風）のカードバトルで連勝数を宣言して戦う心理戦アドベンチャーゲーム。ネオンが光るアール・デコ調の空間で手がかりやトリックカードを集め、ドリーム達成でメダルを獲得する。">
+<meta name="claude:search" content="レトロフューチャーな会員制カジノラウンジを一人称3Dで歩き回り、ディーラーのノアと21（ブラックジャック風）のカードバトルで勝負する探索アドベンチャーゲーム。決めたターン数のあいだに何回勝てるかで配当が決まり、ネオンが光るアール・デコ調の空間で手がかりやトリックカードを集めて勝ち越しを狙う。">
 <meta name="theme-color" content="#0b0714">
-<meta name="description" content="3D探索×スリリング・カードバトル。ネオンのラウンジで夢の連勝数を宣言せよ。">
+<meta name="description" content="3D探索×スリリング・カードバトル。限られたターンで、ノアに何回勝てるか。">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -43,7 +43,7 @@
       <p class="t-pre">MEMBERS ONLY · RETRO FUTURE LOUNGE</p>
       <h1 class="t-logo" aria-label="21 LOUNGE CRASH"><span class="n">21</span><span class="w"><span>LOUNGE</span><span>CRASH</span></span></h1>
       <p class="t-jp">21・ラウンジ・クラッシュ</p>
-      <p class="t-lead">夢の連勝数を宣言せよ。一敗で、すべてが砕ける。</p>
+      <p class="t-lead">限られたターンで、ノアに何回勝てるか。</p>
       <button class="t-start" id="title-start">TAP TO START<small>タップしてスタート</small></button>
       <nav class="t-menu" id="title-menu" aria-label="メニュー" hidden></nav>
       <p class="t-msg" id="title-msg" role="status"></p>
@@ -54,6 +54,11 @@
   <div id="splash"><img src="assets/yukigroup-logo.svg" alt="YUKIGROUP"><span class="sp-shine" aria-hidden="true"></span><p>PRESENTS</p></div>
 
   <div id="layer" class="layer"></div>
+  <div id="rotate" role="alert" aria-live="assertive">
+    <svg viewBox="0 0 120 120" aria-hidden="true"><g class="rot-phone"><rect x="40" y="18" width="40" height="72" rx="8" fill="none" stroke="currentColor" stroke-width="4"/><circle cx="60" cy="80" r="3" fill="currentColor"/></g><path d="M28 98 A40 40 0 0 0 98 92" fill="none" stroke="#f3d58a" stroke-width="3.5" stroke-linecap="round"/><path d="M98 92 l-1 -10 M98 92 l-9 3" stroke="#f3d58a" stroke-width="3.5" stroke-linecap="round"/></svg>
+    <b>端末を横向きにしてください</b>
+    <p>このゲームは横画面で遊びます。</p>
+  </div>
   <div id="toasts" aria-live="polite"></div>
   <div id="fade"></div>
 </div>

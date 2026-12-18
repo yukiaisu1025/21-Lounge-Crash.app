@@ -1,6 +1,6 @@
 // 画面まわり：パネル、会話ウィンドウ、通知、HUD、手帳、設定、遊び方
 import { S, save, playStyle, STYLE_LABEL, resetSave, cleanName, setName } from './state.js';
-import { TRICKS, TRICK_ORDER, CLUES, TELL_ORDER, NOTE_ORDER, DREAM, MAX_TARGET, MAX_LOADOUT, JUST21_BONUS, VERSION, PUBLISHER, NAME_MAX } from './data.js';
+import { TRICKS, TRICK_ORDER, CLUES, TELL_ORDER, NOTE_ORDER, MAX_LOADOUT, JUST21_BONUS, VERSION, PUBLISHER, NAME_MAX, COURSES, payMult } from './data.js';
 import * as audio from './audio.js';
 import * as world from './world.js';
 import { openTerms, openCredits } from './terms.js';
@@ -164,12 +164,13 @@ export function openNotebook(tab = 'tricks') {
       const rows = [
         ['会員名', S.profile.name ? `${esc(S.profile.name)}` : '—'], ['会員番号', S.profile.memberNo || '—'],
         ['獲得メダル', fmt(S.medals)], ['所持チップ', fmt(S.chips)], ['プレイスタイル', STYLE_LABEL[style]],
-        ['ドリーム達成', `${st.dreams} 回`], ['クラッシュ', `${st.crashes} 回`], ['最高ドリーム', st.bestDream ? `${st.bestDream} 連勝` : '—'],
-        ['最高連勝', `${st.bestStreak} 連勝`], ['ジャスト21', `${st.just21} 回`], ['最高配当', `${fmt(st.biggestPayout)} チップ`],
-        ['ラウンド勝敗', `${st.wins}勝 ${st.losses}敗 ${st.pushes}分`], ['イカサマ指摘', `${st.cheatsCaught} 回`], ['再起チップ', `${st.rescues} 回`],
+        ['勝負した回数', `${st.matches} 回`], ['勝ち越し', `${st.clears} 回`], ['全勝（パーフェクト）', `${st.perfects} 回`],
+        ['クラッシュ（0勝）', `${st.crashes} 回`], ['ジャスト21', `${st.just21} 回`], ['最高配当', `${fmt(st.biggestPayout)} チップ`],
+        ['ターンの勝敗', `${st.wins}勝 ${st.losses}敗 ${st.pushes}分`], ['イカサマ指摘', `${st.cheatsCaught} 回`], ['再起チップ', `${st.rescues} 回`],
+        ...COURSES.map((n) => [`自己ベスト（${n}ターン）`, st.best[n] ? `${st.best[n]}勝` : '—']),
       ];
       body.innerHTML = `<div class="stats">${rows.map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join('')}</div>
-        <p class="note">獲得メダルはドリーム達成で増え、減ることはない。今後つくる「獲得メダルランキング」に掲載される予定。</p>`;
+        <p class="note">獲得メダルは勝った数だけ増え、減ることはない。今後つくる「獲得メダルランキング」に掲載される予定。</p>`;
     }
   };
   p.el.querySelector('.tabs').addEventListener('click', (e) => {
@@ -270,20 +271,21 @@ export function openSettings({ inGame = true } = {}) {
 
 // ---------- 遊び方 ----------
 export function openHelp() {
-  const rows = DREAM.slice(1).map((d, i) => `<div><span>${i + 1}連勝</span><b>×${d.mult}</b><small>メダル ${d.medals}</small></div>`).join('');
+  const rows = [3, 4, 5].map((w) => `<div><span>${w}勝</span><b>×${payMult(5, w)}</b><small>${w === 5 ? '全勝' : ''}</small></div>`).join('');
   openPanel(`
     <h2 class="ph">遊び方</h2>
     <div class="help">
       <h3>ラウンジを歩く</h3>
       <p><b>パソコン</b>：WASD／矢印キーで移動、マウスをドラッグして見回す。光るひし形のある物をクリック（または E キー）で調べる。</p>
       <p><b>スマホ</b>：画面左をなぞって移動、右をなぞって見回す。物をタップするか「調べる」ボタン。</p>
-      <h3>ドリーム宣言</h3>
-      <p>ノアのテーブルでチップを賭け、「何連勝できるか」を宣言する。宣言どおり勝ち続ければドリーム達成。途中で1敗でもすると賭け金はすべてクラッシュ（没収）。引き分けは連勝数そのままでやり直し。</p>
+      <h3>勝負のルール：nターンで何回勝てるか</h3>
+      <p>ノアのテーブルで「ターン数（${COURSES.join('・')}）」と賭けるチップを決める。決めたターン数だけ 21 で勝負し、最後に<b>勝った回数</b>で配当が決まる（賭け金 × 倍率）。負けても勝負は続く。勝ち越せばチップが増え、全勝すると倍率が大きく跳ね上がる。1勝もできないとクラッシュ。</p>
+      <p class="note">例：5ターンの勝負</p>
       <div class="mult">${rows}</div>
       <h3>21バトル</h3>
-      <p>A は 1 か 11、J・Q・K は 10。ノアと交互にカードを引き、21 に近い方が勝ち。22 以上はバースト負け。ちょうど 21 で勝つと、そのセットの配当倍率が ×${JUST21_BONUS}。</p>
+      <p>A は 1 か 11、J・Q・K は 10。ノアと交互にカードを引き、21 に近い方が勝ち。22 以上はバースト負け。ちょうど 21 で勝つと「ジャスト21」で、最後の配当倍率に +${JUST21_BONUS}。</p>
       <h3>トリックカードと手がかり</h3>
-      <p>トリックカードは1セットに最大${MAX_LOADOUT}枚まで持ち込める。ラウンジにはノアの癖やイカサマの手口の手がかりが隠れている。見つけると、勝負中の「観察メモ」に表示される。</p>
-      <p>VIPパスを買うと、エレベーターで地下倉庫・オーナー室・屋上テラスへ行ける。目標連勝数は最大${MAX_TARGET}。</p>
+      <p>トリックカードは1回の勝負に最大${MAX_LOADOUT}枚まで持ち込める。ラウンジにはノアの癖やイカサマの手口の手がかりが隠れている。見つけると、勝負中の「観察メモ」に表示される。</p>
+      <p>VIPパスを買うと、エレベーターで地下倉庫・オーナー室・屋上テラスへ行ける。</p>
     </div>`, { cls: 'wide' });
 }

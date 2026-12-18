@@ -6,26 +6,29 @@ export const TERMS_VERSION = '2026-12-17';   // 利用規約を変えたら日�
 export const NAME_MAX = 10;
 
 export const MIN_BET = 10;
-export const MAX_LOADOUT = 3;          // 1勝負（1セット）に持ち込めるトリックカードの上限
+export const MAX_LOADOUT = 3;          // 1回の勝負に持ち込めるトリックカードの上限
 export const START_CHIPS = 300;
 export const RESCUE_CHIPS = 100;       // チップが尽きたときにノアがくれる再起チップ
-export const JUST21_BONUS = 1.25;      // ジャスト21で勝つと配当倍率 ×1.25（重ねがけ可）
+export const JUST21_BONUS = 0.2;       // ジャスト21で勝つたびに、最後の配当倍率に +0.2
 
-// 目標連勝数ごとの配当倍率と獲得メダル
-export const DREAM = [
-  null,
-  { mult: 2,   medals: 1 },
-  { mult: 4,   medals: 3 },
-  { mult: 8,   medals: 6 },
-  { mult: 16,  medals: 10 },
-  { mult: 35,  medals: 15 },
-  { mult: 75,  medals: 21 },
-  { mult: 160, medals: 28 },
-];
-export const MAX_TARGET = DREAM.length - 1;
+// ---------- 勝負のルール：「n ターンで何回勝てるか」 ----------
+// ターン数（コース）を選んでチップを賭け、決めたターン数だけ 21 で勝負する。
+// 最後に「勝った回数」で配当倍率が決まる（賭け金 × 倍率 が戻ってくる）。
+export const COURSES = [3, 5, 10, 15];
+export const COURSE_TIME = { 3: '約1分', 5: '約2分', 10: '約4分', 15: '約6分' };
+const CURVE = { 3: 4, 5: 4.6, 10: 5.2, 15: 5.4 };       // 勝率の2乗 × この値（勝ち越すと賭け金より増える）
+const PERFECT = { 3: 4, 5: 8, 10: 30, 15: 100 };        // 全勝したときの倍率
+export function payMult(n, w) {
+  if (w >= n) return PERFECT[n];
+  const m = CURVE[n] * (w / n) ** 2;
+  return m < 0.1 ? 0 : Math.round(m * 10) / 10;
+}
+// 獲得メダル：勝った数だけ。全勝ならさらにターン数ぶん
+export const medalsFor = (n, w) => w + (w >= n ? n : 0);
 
-// イカサマ（ボトムディール）の発生条件
-export const CHEAT = { minTarget: 3, minStreak: 2, chance: 0.35 };
+export const RHYTHM_WINS = 3;          // この勝負で3勝すると、ノアは17でも引くようになる
+// イカサマ（ボトムディール）の発生条件：5ターン以上の勝負で、こちらが2勝以上しているとき
+export const CHEAT = { minTurns: 5, minWins: 2, chance: 0.3 };
 
 export const TRICKS = {
   peek:     { name: 'ピーク・グラス',     glyph: '◎', color: '#b56bff', price: 60,
@@ -35,11 +38,11 @@ export const TRICKS = {
   swap:     { name: 'スワップ・ハンド',   glyph: '⇄', color: '#3ee6f0', price: 100,
               desc: '自分が最後に引いたカードと、ノアの公開カードを強制的に入れ替える。' },
   double:   { name: 'ダブル・ダウン宣言', glyph: '×2', color: '#f3d58a', price: 120,
-              desc: 'このセットの賭け金を2倍にする。代わりに、このラウンドはあと1枚しか引けない。' },
+              desc: 'この勝負の賭け金を2倍にする（配当も2倍）。代わりに、このターンはあと1枚しか引けない。' },
   lastcall: { name: 'ラストコール',       glyph: '■', color: '#ff5a7a', price: 160, shop: 'owner',
-              desc: 'このラウンド、ノアはもうカードを引けない。' },
+              desc: 'このターン、ノアはもうカードを引けない。' },
   mirror:   { name: 'ミラー・チップ',     glyph: '◇', color: '#e8e4f0', price: 320, shop: 'roof',
-              desc: 'このラウンドで負けても「引き分け」になり、連勝が途切れない。' },
+              desc: 'このターンの結果を1段階よくする（負け → 引き分け、引き分け → 勝ち）。' },
 };
 export const TRICK_ORDER = ['peek', 'reverse', 'swap', 'double', 'lastcall', 'mirror'];
 
@@ -60,7 +63,7 @@ export const CLUES = {
              text: '伏せ札が強い（10・J・Q・K・A）とき、無意識に三日月のイヤリングに触れる。',
              where: 'メインフロア／バーカウンターのメモ' },
   rhythm:  { battle: true, title: 'ノアの癖③「攻めのリズム」',
-             text: 'こちらが3連勝以上すると、ノアは17でも引くようになる。',
+             text: 'その勝負でこちらが3勝すると、ノアは17でも引くようになる。',
              where: 'オーナー室／端末' },
   bottom:  { battle: true, title: 'イカサマ「ボトムディール」',
              text: '山札の底から都合のいいカードを抜く手口。手首が不自然に返った瞬間に指摘すれば無効にできる。',

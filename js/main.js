@@ -16,7 +16,13 @@ let playing = false;
 installCursor();
 refreshHUD();
 
-const blocked = () => anyPanelOpen() || battle.inBattle() || document.body.classList.contains('busy');
+// 縦画面では遊べない（横向きにするよう案内を出し、操作も止める）
+const portraitMQ = matchMedia('(orientation: portrait)');
+const isPortrait = () => portraitMQ.matches;
+const syncRotate = () => document.body.classList.toggle('rotate-lock', isPortrait());
+portraitMQ.addEventListener('change', syncRotate);
+syncRotate();
+const blocked = () => isPortrait() || anyPanelOpen() || battle.inBattle() || document.body.classList.contains('busy');
 
 let resumeArea = AREAS[S.area] ? S.area : 'main';
 const webgl = world.init($('#view'), { blocked, onInteract: story.handle, markerState: story.markerState });
@@ -88,6 +94,7 @@ $('#btn-help').addEventListener('click', () => { audio.sfx.click(); openHelp(); 
 $('#act-btn').addEventListener('click', () => world.interactFocus());
 
 addEventListener('keydown', (e) => {
+  if (isPortrait()) { e.preventDefault(); return; }
   if (e.key === 'Escape') { closeTopPanel(); return; }
   if (battle.battleKey(e)) { e.preventDefault(); return; }
   if (!playing || anyPanelOpen() || battle.inBattle()) return;
